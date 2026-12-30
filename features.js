@@ -40,6 +40,7 @@ const baseApply = apply;
 apply = mv => {
   if (ended) return false;
   const byAI = game.turn() !== human, ok = baseApply(mv);
+  if (ok && /[kq]/.test(game.history({ verbose: true }).pop().flags)) knock(.17); // castling: the rook lands too
   if (ok && byAI && $('voice').checked && window.speechSynthesis) {
     const m = game.history({ verbose: true }).pop();
     speechSynthesis.speak(new SpeechSynthesisUtterance(`${m.from} to ${m.to}${game.in_check() ? ', check' : ''}`));
@@ -60,8 +61,7 @@ setInterval(() => {
 const baseReset = reset;
 const newGame = () => { calmResign(); resetClock(); graph = [0]; baseReset(); };
 $('new').onclick = $('side').onchange = $('time').onchange = newGame;
-const baseUndo = $('undo').onclick;
-$('undo').onclick = () => ended ? warn('The game is over. Start a new game.') : baseUndo();
+$('undo').remove(); // no take-backs, like a real game
 
 $('hint').onclick = async () => {
   if (!ready || thinking || ended || game.game_over()) return warn('No hint available right now.');
@@ -88,7 +88,8 @@ function finish(text, result) {
 const offers = document.createElement('div');
 offers.className = 'row';
 offers.innerHTML = '<button class="c" id="draw">Offer draw</button><button class="c" id="resign">Resign</button>';
-$('new').parentNode.after(offers);
+offers.style.order = 0; // keep them at the top of the panel
+$('face').after(offers);
 
 let confirmTimer, asking = false;
 const calmResign = () => { clearTimeout(confirmTimer); confirmTimer = null; $('resign').textContent = 'Resign'; };
@@ -116,6 +117,75 @@ $('draw').onclick = async () => {
   const longGame = game.history().length >= 30;
   if (edge <= -150 || (longGame && edge <= 50)) return finish('Draw agreed.', '1/2-1/2');
   say(edge > 50 ? 'No draw. I like my position.' : 'Too early for a draw. Let us play on.');
+};
+
+// Wooden piece sounds, made in the browser so there are no audio files to upload
+function knock(delay = 0, volume = 1, pitch = 1) {
+  try {
+    audio = audio || new AudioContext();
+    audio.resume();
+    const t = audio.currentTime + delay, rate = audio.sampleRate;
+    // the sharp "clack" of wood meeting wood: a tiny burst of filtered noise
+    const buffer = audio.createBuffer(1, rate * .05, rate), data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (rate * .006));
+    const click = audio.createBufferSource(), band = audio.createBiquadFilter(), g = audio.createGain();
+    click.buffer = buffer; band.type = 'bandpass'; band.frequency.value = 1700 * pitch; band.Q.value = 1.2;
+    g.gain.value = .9 * volume;
+    click.connect(band).connect(g).connect(audio.destination); click.start(t);
+    // the hollow "thock" of the board underneath
+    for (const [freq, level] of [[190, .5], [430, .2]]) {
+      const o = audio.createOscillator(), og = audio.createGain();
+      o.frequency.value = freq * pitch;
+      og.gain.setValueAtTime(level * volume, t);
+      og.gain.exponentialRampToValueAtTime(.001, t + .09);
+      o.connect(og).connect(audio.destination); o.start(t); o.stop(t + .1);
+    }
+  } catch (e) {}
+}
+const tone = beep;
+beep = (f, d) => {
+  if (f === 520) knock();                                             // move
+  else if (f === 260) { knock(0, .8, 1.35); knock(.075, 1.15, .85); } // capture: hit, then set down
+  else if (f === 130) knock(0, .6, .55);                              // illegal move: dull thud
+  else tone(f, d);                                                    // check keeps its alert tone
+};
+addEventListener('pointerdown', () => audio?.resume());
+
+// Sliding robot pieces and a game-over banner
+const extra = document.createElement('style');
+extra.textContent = `#play{position:relative}
+#over{position:absolute;inset:0 0 0 26px;display:grid;place-items:center;animation:rise .4s .5s both;pointer-events:none}
+#over[hidden]{display:none}
+#over div{pointer-events:auto;background:#0e131aee;border:2px solid var(--led);border-radius:18px;padding:22px 28px;text-align:center;max-width:80%;box-shadow:0 20px 60px #000c}
+#over h2{margin:0 0 14px;font:700 24px "Chakra Petch",sans-serif}
+#over button{margin:0 4px}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}}`;
+document.head.appendChild(extra);
+const banner = document.createElement('div');
+banner.id = 'over'; banner.hidden = true;
+banner.innerHTML = '<div role="status"><h2></h2><button class="c" id="again">Play again</button><button class="c" id="look">See the board</button></div>';
+$('play').appendChild(banner);
+let dismissed = false, seen = -1;
+const result = () => ended || (!game.game_over() ? '' :
+  game.in_checkmate() ? `Checkmate. ${game.turn() === human ? 'I win.' : 'You win!'}` : "It's a draw.");
+$('again').onclick = () => $('new').click();
+$('look').onclick = () => { dismissed = true; banner.hidden = true; };
+
+const panelRender = render;
+render = () => {
+  panelRender();
+  const moves = game.history({ verbose: true }), last = moves[moves.length - 1];
+  if (moves.length === seen + 1 && last && last.color !== human && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const from = document.querySelector(`[data-s="${last.from}"]`), to = document.querySelector(`[data-s="${last.to}"]`);
+    const a = from.getBoundingClientRect(), b = to.getBoundingClientRect(), piece = to.querySelector('.pc');
+    piece.style.zIndex = 5;
+    piece.animate([{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)` }, { transform: 'none' }], { duration: 280, easing: 'ease-in-out' });
+  }
+  seen = moves.length;
+  const text = result();
+  if (!text) dismissed = false;
+  banner.querySelector('h2').textContent = text;
+  banner.hidden = !text || dismissed;
 };
 
 // Resume the last game
