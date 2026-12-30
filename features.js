@@ -50,7 +50,7 @@ setInterval(() => {
 }, 1000);
 
 const baseReset = reset;
-const newGame = () => { score.counted = false; keepScore(); calmResign(); resetClock(); graph = [0]; baseReset(); };
+const newGame = () => { score.counted = false; keepScore(); calmResign(); knock(0, .5, 1.1); knock(.09, .6, .95); resetClock(); graph = [0]; baseReset(); };
 $('new').onclick = $('side').onchange = $('time').onchange = newGame;
 const canUndo = () => ['max', 'beast'].includes($('level').value); // take-backs only on the two hardest levels
 const baseUndo = $('undo').onclick;
@@ -137,14 +137,33 @@ function knock(delay = 0, volume = 1, pitch = 1) {
     }
   } catch (e) {}
 }
+// Soft bell-like notes for check and game results: each note fades in quickly and rings out gently
+function chime(notes, gap = .12, delay = 0, volume = .14) {
+  try {
+    audio = audio || new AudioContext();
+    audio.resume();
+    notes.forEach((freq, i) => {
+      const t = audio.currentTime + delay + i * gap;
+      for (const [mult, level] of [[1, 1], [2, .25]]) { // the note plus a quiet overtone
+        const o = audio.createOscillator(), g = audio.createGain();
+        o.frequency.value = freq * mult;
+        g.gain.setValueAtTime(.001, t);
+        g.gain.exponentialRampToValueAtTime(volume * level, t + .015);
+        g.gain.exponentialRampToValueAtTime(.001, t + .45);
+        o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .5);
+      }
+    });
+  } catch (e) {}
+}
 const tone = beep;
 beep = (f, d) => {
   if (f === 520 && samples.move) playSample(samples.move);
   else if (f === 260 && (samples.capture || samples.move)) playSample(samples.capture || samples.move);
   else if (f === 520) knock();                                             // move
   else if (f === 260) { knock(0, .8, 1.35); knock(.075, 1.15, .85); } // capture: hit, then set down
-  else if (f === 130) knock(0, .6, .55);                              // illegal move: dull thud
-  else tone(f, d);                                                    // check keeps its alert tone
+  else if (f === 130) { knock(0, .45, .5); knock(.1, .35, .45); }     // illegal move: two muffled taps
+  else if (f === 880) chime([784, 1047], .09, .12);                   // check: a short rising chime
+  else tone(f, d);
 };
 addEventListener('pointerdown', () => audio?.resume());
 
@@ -213,6 +232,8 @@ render = () => {
     if (header === '1-0' || header === '0-1') winner = (header === '1-0') === (human === 'w') ? 'you' : 'ai';
     else if (!header && game.in_checkmate()) winner = game.turn() === human ? 'ai' : 'you';
     score[winner]++; score.counted = true; keepScore();
+    const tune = { you: [523, 659, 784, 1047], ai: [440, 349, 262], draws: [523, 523] }[winner];
+    chime(tune, winner === 'draws' ? .22 : .14, .35);
   }
   board.innerHTML = `<span><b>${score.you}</b>You won</span><span><b>${score.ai}</b>AI won</span><span><b>${score.draws}</b>Draws</span>`;
   const moves = game.history();
