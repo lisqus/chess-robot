@@ -61,7 +61,11 @@ setInterval(() => {
 const baseReset = reset;
 const newGame = () => { calmResign(); resetClock(); graph = [0]; baseReset(); };
 $('new').onclick = $('side').onchange = $('time').onchange = newGame;
-$('undo').remove(); // no take-backs, like a real game
+const canUndo = () => ['max', 'beast'].includes($('level').value); // take-backs only on the two hardest levels
+const baseUndo = $('undo').onclick;
+$('undo').onclick = () => !canUndo() ? warn('Undo is only for Maximum and BEAST.') :
+  ended ? warn('The game is over. Start a new game.') : baseUndo();
+$('level').addEventListener('change', () => render());
 
 $('hint').onclick = async () => {
   if (!ready || thinking || ended || game.game_over()) return warn('No hint available right now.');
@@ -174,6 +178,7 @@ $('look').onclick = () => { dismissed = true; banner.hidden = true; };
 const panelRender = render;
 render = () => {
   panelRender();
+  $('undo').hidden = !canUndo();
   const moves = game.history({ verbose: true }), last = moves[moves.length - 1];
   if (moves.length === seen + 1 && last && last.color !== human && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     const from = document.querySelector(`[data-s="${last.from}"]`), to = document.querySelector(`[data-s="${last.to}"]`);
