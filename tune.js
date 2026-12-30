@@ -102,3 +102,20 @@ showEval = i => {
     if (!voiceBox.checked || !window.speechSynthesis) showCaption($('say').textContent);
   }).observe($('say'), { childList: true });
 })();
+
+// 1-minute games only: every level moves fast
+(() => {
+  const bullet = () => $('time').value === '1';
+  const normalSearch = search;
+  search = function (id, opts, go, onInfo) {
+    if (bullet() && game.turn() !== human) {
+      const cap = clock[game.turn()] < 10 ? 100 : go === 'go movetime 1200' ? 150 : 400;
+      go = go.startsWith('go depth') ? `${go} movetime ${cap}` : `go movetime ${Math.min(cap, +go.split(' ').pop())}`;
+    }
+    return normalSearch(id, opts, go, onInfo);
+  };
+  // also skip the human-like "Hmm…" pause
+  const wait = window.setTimeout.bind(window);
+  window.setTimeout = (f, ms, ...rest) =>
+    wait(f, bullet() && $('think').textContent === 'Hmm…' && String(f).includes('[native code]') ? 50 : ms, ...rest);
+})();
