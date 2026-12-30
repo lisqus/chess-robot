@@ -37,7 +37,12 @@
   }
 
   talk = function () {
-    if (!ready) return computerTalk();
+    if (!ready) {
+      const waiting = pending;
+      computerTalk();
+      if (waiting && !pending) window.showCaption?.(last.text);
+      return;
+    }
     if (!pending || !voiceBox.checked) return;
     if (busy || window.speechSynthesis?.speaking) { talkTimer = setTimeout(talk, 250); return; }
     busy = true;
@@ -63,6 +68,7 @@
       // Chrome blocks sound until you have clicked on the page
       await Promise.race([audio.resume(), new Promise(r => setTimeout(r, 300))]);
       if (m.id !== id) return;
+      window.showCaption?.(last.text);
       if (audio.state !== 'running' || !voiceBox.checked) { busy = false; return; }
       const buffer = audio.createBuffer(1, m.data.length, m.rate);
       buffer.copyToChannel(m.data, 0);
