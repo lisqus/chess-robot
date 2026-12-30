@@ -113,7 +113,7 @@ async function turn(){
  }else{
   if(a.best&&now!==null)before={score:now,best:san(a.best),ply:game.history().length};
   if(a.type==='mate')say(a.v>0?`You have a forced mate in ${a.v}. Find it.`:`Your move is pointless. I will checkmate you in ${-a.v}.`);
-  else if(a.type==='cp'&&a.v<=-700&&['max','beast'].includes($('level').value))say('You can keep playing, but I will win.');
+  else if(a.type==='cp'&&a.v<=-700)say('You can keep playing, but I will win.');
   status('Your move.');
  }
 }
