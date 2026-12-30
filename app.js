@@ -8,6 +8,11 @@ const say=t=>$('say').textContent=t;
 function warn(t){$('warn').textContent=t;beep(130,.25)}
 function status(t,busy){$('think').textContent=t;$('face').classList.toggle('busy',!!busy)}
 
+/* Levels: [skill, depth, chance of a random move, Elo limit] */
+const LEVELS={250:[0,1,.75],400:[0,1,.55],600:[0,1,.4],800:[0,1,.25],1000:[0,2,.12],1200:[2,4,0],1400:[4,8,0,1400],1600:[6,10,0,1600],1800:[8,11,0,1800],2000:[11,13,0,2000],2200:[14,15,0,2200],2500:[18,18,0,2500]};
+$('level').innerHTML=Object.keys(LEVELS).map(k=>`<option value="${k}">About ${k}</option>`).join('')+'<option value="max">Maximum (10 s a move)</option><option value="beast">BEAST (25 s a move)</option>';
+$('level').value='1200';
+
 /* Engine */
 const BACKUP='https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js';
 function boot(backup){
@@ -74,17 +79,22 @@ async function turn(){
    if(before.ply===n-1)say(loss>=250?`Blunder. ${before.best} was much stronger.`:loss>=100?`Inaccurate. I preferred ${before.best}.`:'Solid move.');
   }
   const mating=a.type==='mate'&&a.v>0;
+  const lv=$('level').value,strong=lv==='max'||lv==='beast';
   const winning=mating||(a.type==='cp'&&a.v>=700);
-  if(mating)say(`Resistance is pointless. I will win: checkmate in ${a.v}.`);
-  else if(winning)say('Further moves are pointless. I will win.');
-  let best=a.best;const lv=$('level').value;
-  if(!mating&&(lv==='max'||!winning)){
-   if(lv==='max')best=(await search(id,{},'go movetime 8000',i=>status(`Deep search, depth ${i.depth}…`,true)))?.best;
-   else{
-    const cfg={800:[{'Skill Level':0},1],1200:[{'Skill Level':2},4],1600:[{'Skill Level':6,'UCI_LimitStrength':true,'UCI_Elo':1600},10],2200:[{'Skill Level':14,'UCI_LimitStrength':true,'UCI_Elo':2200},15]}[lv];
-    best=(await search(id,cfg[0],'go depth '+cfg[1]))?.best;
-    if(lv==='800'&&Math.random()<.3){const m=game.moves({verbose:true}),r=m[Math.random()*m.length|0];best=r.from+r.to+(r.promotion?'q':'')}
+  if(winning)say(!strong?'I am ahead, but keep fighting.':mating?`Resistance is pointless. Checkmate in ${a.v}.`:'Further moves are pointless. I will win.');
+  let best=a.best;
+  if(strong){
+   if(!mating){
+    let ms=lv==='beast'?25000:10000;
+    if(+$('time').value)ms=Math.max(500,Math.min(ms,clock[game.turn()]*50));
+    best=(await search(id,{},'go movetime '+ms,i=>status(`${lv==='beast'?'BEAST mode':'Deep search'}, depth ${i.depth}…`,true)))?.best;
    }
+  }else{
+   const [skill,depth,random,elo]=LEVELS[lv]||LEVELS[1200];
+   const opts={'Skill Level':skill,'UCI_LimitStrength':!!elo};
+   if(elo)opts.UCI_Elo=elo;
+   best=(await search(id,opts,'go depth '+depth))?.best;
+   if(Math.random()<random){const m=game.moves({verbose:true}),r=m[Math.random()*m.length|0];best=r.from+r.to+(r.promotion?'q':'')}
   }
   if(id!==gen||!best)return;
   thinking=false;
@@ -92,7 +102,7 @@ async function turn(){
  }else{
   if(a.best&&now!==null)before={score:now,best:san(a.best),ply:game.history().length};
   if(a.type==='mate')say(a.v>0?`You have a forced mate in ${a.v}. Find it.`:`Your move is pointless. I will checkmate you in ${-a.v}.`);
-  else if(a.type==='cp'&&a.v<=-700)say('You can keep playing, but I will win.');
+  else if(a.type==='cp'&&a.v<=-700&&['max','beast'].includes($('level').value))say('You can keep playing, but I will win.');
   status('Your move.');
  }
 }
