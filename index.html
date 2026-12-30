@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chess Robot</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="play"><div id="bar" title="Evaluation"><div id="fill"></div></div><div id="board"></div></div>
+<aside>
+<h1>Chess Robot</h1>
+<div id="face"><div id="eyes">● ●</div><div id="think">Waking up the engine…</div></div>
+<b id="score">Even 0.00</b>
+<div id="say" aria-live="polite"></div>
+<div id="warn" role="alert"></div>
+<label>Difficulty <select id="level">
+<option value="800">800 Beginner</option><option value="1200" selected>1200 Casual</option><option value="1600">1600 Club player</option><option value="2200">2200 Master</option><option value="max">Maximum strength</option></select></label>
+<label>Your side <select id="side"><option value="w">White</option><option value="b">Black</option></select></label>
+<div class="row"><button class="c" id="new">New game</button><button class="c" id="undo">Undo move</button><button class="c" id="flip">Flip board</button></div>
+<div id="clocks"></div>
+<label>Clock <select id="time"><option value="0">Off</option><option value="5">5 minutes</option><option value="10">10 minutes</option></select></label>
+<svg id="graph" viewBox="0 0 300 60" preserveAspectRatio="none" role="img" aria-label="Advantage over time"><path d="M0 30H300" stroke="#567"/><polyline id="line" fill="none" stroke="#ffb52e" stroke-width="2"/></svg>
+<div id="taken"></div>
+<div class="row"><button class="c" id="hint">Get a hint</button><button class="c" id="save">Download PGN</button></div>
+<label><input type="checkbox" id="voice"> Speak my moves</label>
+<div id="pgn"></div>
+</aside>
+<dialog id="promo"></dialog>
+<script src="app.js"></script>
+<script src="features.js"></script>
+</body>
+</html>

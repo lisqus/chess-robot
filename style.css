@@ -1,0 +1,32 @@
+:root{--bg:#17313a;--panel:#e9eff0;--ink:#122329;--lt:#dce6e4;--dk:#4f8288;--led:#ffb52e;--s:min(92vw - 30px,78vh,600px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Trebuchet MS",system-ui,sans-serif;display:flex;flex-wrap:wrap;gap:18px;justify-content:center;padding:18px}
+#play{display:flex;gap:8px;height:var(--s)}
+#bar{width:22px;background:#111c20;display:flex;flex-direction:column-reverse;border-radius:11px;overflow:hidden}
+#fill{height:50%;background:#fff;transition:height .4s}
+#bar.flip{flex-direction:column}
+#board{width:var(--s);height:var(--s);display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);touch-action:none;user-select:none}
+.sq{position:relative;display:flex;align-items:center;justify-content:center;background:var(--lt);border:0;padding:0;cursor:pointer;font:calc(var(--s)/10.5)/1 "Segoe UI Symbol","DejaVu Sans",serif}
+.sq.d{background:var(--dk)}
+.sq.last{box-shadow:inset 0 0 0 100px #ffd54a66}
+.sq.sel{box-shadow:inset 0 0 0 4px var(--led)}
+.sq.chk{background:radial-gradient(#f33,#f336 70%)}
+.sq.dot::after{content:"";position:absolute;width:28%;height:28%;border-radius:50%;background:#0006}
+.sq.dot.cap::after{width:88%;height:88%;background:none;border:5px solid #0005}
+.w,.b{color:#fff;text-shadow:0 0 2px #000,0 0 2px #000,0 2px 3px #0008}
+.b{color:#15242a;text-shadow:0 0 2px #fff9}
+.ghost{position:fixed;pointer-events:none;transform:translate(-50%,-50%);font-size:calc(var(--s)/9);z-index:9}
+aside{width:min(94vw,330px);background:var(--panel);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:10px}
+h1{margin:0;font-size:21px}
+#face{background:#0c1a1f;color:var(--led);border-radius:14px;padding:12px;text-align:center}
+#eyes{font-size:24px;letter-spacing:14px}
+.busy #eyes{animation:blink .9s infinite}
+@keyframes blink{50%{opacity:.25}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#say,#warn{min-height:44px}
+#warn{color:#a10d0d;font-weight:bold}
+#pgn{height:120px;overflow:auto;background:#fff;border-radius:8px;padding:8px}
+select,button.c{font:inherit;padding:7px 10px;border-radius:8px;border:1px solid var(--dk);background:#fff;color:var(--ink)}
+.row{display:flex;gap:6px;flex-wrap:wrap}.row>*{flex:1}
+dialog{border:0;border-radius:14px}dialog button{font-size:40px;margin:4px;cursor:pointer}
+#clocks{font-weight:bold;font-size:18px;white-space:pre}#taken{white-space:pre-line;font-size:17px}#graph{width:100%;height:60px;background:#0c1a1f;border-radius:8px}
