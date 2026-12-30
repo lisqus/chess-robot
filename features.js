@@ -6,10 +6,17 @@ const fmt = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 
 function panels() {
   $('clocks').textContent = +$('time').value ? `White ${fmt(clock.w)}   Black ${fmt(clock.b)}` : 'No clock';
-  const start = { p: 8, n: 2, b: 2, r: 2, q: 1 }, left = { w: {}, b: {} };
-  game.board().flat().forEach(p => p && (left[p.color][p.type] = (left[p.color][p.type] || 0) + 1));
-  $('taken').textContent = ['w', 'b'].map(c => (c === 'w' ? 'White lost: ' : 'Black lost: ') +
-    Object.keys(start).map(t => (G[t] + '\uFE0E').repeat(Math.max(0, start[t] - (left[c][t] || 0)))).join('')).join('\n');
+  const worth = { p: 1, n: 3, b: 3, r: 5, q: 9 }, name = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' };
+  const moves = game.history({ verbose: true }), lost = { w: [], b: [] };
+  moves.forEach(m => m.captured && lost[m.color === 'w' ? 'b' : 'w'].push(m.captured));
+  const robot = human === 'w' ? 'b' : 'w', sum = c => lost[c].reduce((n, t) => n + worth[t], 0);
+  const lead = sum(robot) - sum(human);
+  const tray = (c, label, plus) => `<div class="tray"><b>${label}${plus > 0 ? `<em>you are +${plus}</em>` : plus < 0 ? `<em class="bad">you are ${plus}</em>` : ''}</b><div>` +
+    (lost[c].sort((x, y) => worth[y] - worth[x]).map(t => `<span class="mini pc ${c}${t}" title="${name[t]}"></span>`).join('') || '<small>Nothing yet</small>') + '</div></div>';
+  const last = moves[moves.length - 1];
+  const news = last && last.captured ? `<p>${last.color === human ? 'You took my' : 'I took your'} ${name[last.captured]} on ${last.to}.</p>` : '';
+  $('taken').innerHTML = tray(human, 'Pieces you lost', 0) + tray(robot, 'Pieces I lost', lead) + news;
+  if (news) document.querySelector(`[data-s="${last.to}"]`)?.classList.add('hit');
   const pts = Array.from(graph, (v, i) => `${i * 300 / Math.max(1, graph.length - 1)},${30 - 28 * Math.tanh((v || 0) / 500)}`);
   $('line').setAttribute('points', pts.join(' '));
 }
