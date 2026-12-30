@@ -3,21 +3,29 @@
   const VOICE = 'bm_george', SPEED = 0.95; // calm British male
   const code = `
     import { KokoroTTS } from 'https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm';
-    let tts, queue = Promise.resolve();
+    let tts, onGpu = false, queue = Promise.resolve();
+    async function load(gpu) {
+      onGpu = gpu;
+      tts = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
+        device: gpu ? 'webgpu' : 'wasm', dtype: gpu ? 'fp32' : 'q8',
+        progress_callback: p => p.status === 'progress' && p.file.endsWith('.onnx') &&
+          postMessage({ type: 'load', percent: Math.round(p.progress) })
+      });
+    }
+    const make = text => tts.generate(text, { voice: '${VOICE}', speed: ${SPEED} });
     onmessage = e => { queue = queue.then(async () => {
       try {
-        const out = await tts.generate(e.data.text, { voice: '${VOICE}', speed: ${SPEED} });
+        let out;
+        try { out = await make(e.data.text); }
+        catch (err) { if (!onGpu) throw err; await load(false); out = await make(e.data.text); }
         postMessage({ type: 'audio', id: e.data.id, data: out.audio, rate: out.sampling_rate });
       } catch (err) { postMessage({ type: 'fail', why: String(err) }); }
     }); };
     (async () => {
       try {
-        const gpu = !!(navigator.gpu && await navigator.gpu.requestAdapter());
-        tts = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
-          device: gpu ? 'webgpu' : 'wasm', dtype: gpu ? 'fp32' : 'q8',
-          progress_callback: p => p.status === 'progress' && p.file.endsWith('.onnx') &&
-            postMessage({ type: 'load', percent: Math.round(p.progress) })
-        });
+        let gpu = false;
+        try { gpu = !!(navigator.gpu && await navigator.gpu.requestAdapter()); } catch (err) {}
+        try { await load(gpu); } catch (err) { if (!gpu) throw err; await load(false); }
         postMessage({ type: 'ready' });
       } catch (err) { postMessage({ type: 'fail', why: String(err) }); }
     })();`;
@@ -26,23 +34,25 @@
   voiceBox.parentNode.after(note);
   note.textContent = 'Loading Kokoro voice…';
 
-  let worker, ready = false, id = 0, busy = false, source = null, watchdog;
+  let worker, failed = false, ready = false, id = 0, busy = false, source = null, watchdog;
   const computerTalk = talk, computerHush = hush;
   function fail(why) {
     ready = busy = false;
+    failed = true;
     clearTimeout(watchdog);
     worker?.terminate();
-    note.textContent = 'Kokoro did not load. Using the computer voice.';
+    note.textContent = 'Kokoro failed, using the computer voice. Reason: ' + String(why).slice(0, 150);
     console.warn('Kokoro:', why);
   }
 
   talk = function () {
-    if (!ready) {
+    if (failed) {
       const waiting = pending;
       computerTalk();
       if (waiting && !pending) window.showCaption?.(last.text);
       return;
     }
+    if (!ready) { window.showCaption?.(pending); pending = ''; return; } // text only while loading
     if (!pending || !voiceBox.checked) return;
     if (busy || window.speechSynthesis?.speaking) { talkTimer = setTimeout(talk, 250); return; }
     busy = true;
