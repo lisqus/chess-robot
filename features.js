@@ -59,7 +59,7 @@ setInterval(() => {
 }, 1000);
 
 const baseReset = reset;
-const newGame = () => { calmResign(); resetClock(); graph = [0]; baseReset(); };
+const newGame = () => { score.counted = false; keepScore(); calmResign(); resetClock(); graph = [0]; baseReset(); };
 $('new').onclick = $('side').onchange = $('time').onchange = newGame;
 const canUndo = () => ['max', 'beast'].includes($('level').value); // take-backs only on the two hardest levels
 const baseUndo = $('undo').onclick;
@@ -191,6 +191,78 @@ render = () => {
   if (!text) dismissed = false;
   banner.querySelector('h2').textContent = text;
   banner.hidden = !text || dismissed;
+};
+
+// Scoreboard (kept in this browser) and a numbered move list
+const SCORE_KEY = 'chess-robot-score';
+let score = { you: 0, ai: 0, draws: 0, counted: false };
+try { Object.assign(score, JSON.parse(localStorage.getItem(SCORE_KEY))); } catch (e) {}
+const keepScore = () => { try { localStorage.setItem(SCORE_KEY, JSON.stringify(score)); } catch (e) {} };
+const board = document.createElement('div');
+board.id = 'record';
+$('face').after(board);
+extra.textContent += `
+#record{display:flex;gap:8px;text-align:center}
+#record span{flex:1;background:#10161e;border-radius:10px;padding:6px;font-size:12px;color:#8fa2b8}
+#record b{display:block;font:700 20px "Chakra Petch",sans-serif;color:var(--ink)}
+#pgn{display:grid;grid-template-columns:34px 1fr 1fr;gap:2px 8px;align-content:start}
+#pgn i{font-style:normal;color:#8fa2b8}
+#pgn .now{color:var(--gold);font-weight:600}
+#pgn p{grid-column:1/-1;margin:0}`;
+
+const scoreRender = render;
+render = () => {
+  scoreRender();
+  const text = result();
+  if (text && !score.counted) { // count each game once, even after a reload or undo
+    const header = game.header().Result;
+    let winner = 'draws';
+    if (header === '1-0' || header === '0-1') winner = (header === '1-0') === (human === 'w') ? 'you' : 'ai';
+    else if (!header && game.in_checkmate()) winner = game.turn() === human ? 'ai' : 'you';
+    score[winner]++; score.counted = true; keepScore();
+  }
+  board.innerHTML = `<span><b>${score.you}</b>You won</span><span><b>${score.ai}</b>AI won</span><span><b>${score.draws}</b>Draws</span>`;
+  const moves = game.history();
+  $('pgn').innerHTML = moves.length ? moves.map((m, i) =>
+    (i % 2 ? '' : `<i>${i / 2 + 1}.</i>`) + `<span${i === moves.length - 1 ? ' class="now"' : ''}>${m}</span>`).join('') : '<p>Moves will appear here.</p>';
+  $('pgn').scrollTop = 1e6;
+};
+
+// A more human robot: varied chat, reactions and expressions (preset lines, picked at random)
+let lastLine = '';
+const pick = lines => {
+  const fresh = lines.filter(l => l !== lastLine);
+  return lastLine = fresh[Math.random() * fresh.length | 0];
+};
+function humanize(t) {
+  let m;
+  if (t === 'Good luck.') return pick(['Hi! Good luck, have fun.', 'Alright, let us play. Good luck!', 'Ready when you are.', 'New game, fresh start. Good luck!']);
+  if (t === 'Solid move.') return pick(['Nice one.', 'Okay, I see you.', 'Hmm, good move.', 'Fair enough.', 'You are making me work.', 'Not bad at all.']);
+  if ((m = t.match(/^Blunder\. (.+) was much stronger\.$/))) return pick([`Ooh, are you sure? ${m[1]} was way better.`, `Oh! I will take that. You had ${m[1]}.`, `That one might hurt. ${m[1]} was the move.`]);
+  if ((m = t.match(/^Inaccurate\. I preferred (.+)\.$/))) return pick([`Hmm. I would have played ${m[1]}.`, `Not quite. ${m[1]} looked nicer to me.`, `Interesting choice. I liked ${m[1]}.`]);
+  if (t === 'Check!') return game.turn() === human ? pick(['Check! Watch your king.', 'Check. Your move!']) : pick(['Whoa, check! Okay.', 'Oh, you got my king.']);
+  if (t === 'Checkmate. You win!') return pick(['Wow, you got me. Well played!', 'Checkmate... good game. Rematch?']);
+  if (t === 'Checkmate. I win.') return pick(['Checkmate. Good game!', 'That is mate. You put up a fight!']);
+  return t;
+}
+let faceTimer;
+function face(eyes) {
+  clearTimeout(faceTimer);
+  $('eyes').textContent = eyes;
+  faceTimer = setTimeout(() => $('eyes').textContent = '● ●', 1800);
+}
+const chatApply = apply;
+apply = mv => {
+  const ok = chatApply(mv);
+  if (!ok || game.game_over()) return ok;
+  const m = game.history({ verbose: true }).pop(), mine = m.color === human;
+  if (game.in_check()) face(mine ? '◉ ◉' : '^ ^');
+  else if (m.captured) {
+    face(mine ? '> <' : '^ ^');
+    if (m.captured === 'q') say(mine ? pick(['My queen! Noooo.', 'Ouch. I needed that queen.']) : pick(['Thank you for the queen!', 'Got your queen. Sorry!']));
+    else say(mine ? pick(['Hey, I was using that!', 'Alright, you got one.', 'Ouch.']) : pick(['I will take that, thanks.', 'Yoink.', 'One for me.']));
+  }
+  return ok;
 };
 
 // Resume the last game
