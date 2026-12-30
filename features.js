@@ -254,7 +254,10 @@ new MutationObserver(() => {
   const spoken = text.replace(/O-O-O/g, 'castle queen side').replace(/O-O/g, 'castle king side')
     .replace(/\b([KQRBN])[a-h1-8]?(x?)([a-h][1-8])/g, (_, p, x, sq) => `${{ K: 'king', Q: 'queen', R: 'rook', B: 'bishop', N: 'knight' }[p]}${x ? ' takes' : ''} ${sq}`);
   const u = new SpeechSynthesisUtterance(spoken);
-  u.lang = 'en-US'; u.pitch = .7; u.rate = 1.05;
+  u.lang = 'en-US'; u.pitch = .95; u.rate = .95; // relaxed, not robotic
+  const voices = speechSynthesis.getVoices(); // use the first chill-sounding voice this computer has
+  const chill = ['Daniel', 'Aaron', 'Alex', 'Google UK English Male'].map(n => voices.find(v => v.name.startsWith(n))).find(Boolean);
+  if (chill) { u.voice = chill; u.lang = chill.lang; }
   speechSynthesis.cancel();
   speechSynthesis.speak(u);
 }).observe($('say'), { childList: true });
