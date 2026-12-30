@@ -14,7 +14,10 @@
       const k = +(m[1] || m[2]);
       if (k === lastMate) return '';
       lastMate = k;
-      return one([`Mate in ${k}. Your moves are pointless.`, `Mate in ${k}. There is no escape.`, `Mate in ${k}. You have already lost.`]);
+      const line = one([`Mate in ${k}.`, `Mate in ${k}. Pointless.`]);
+      hush(); // cut off older talk so the count is current
+      window.showCaption?.(line);
+      return line;
     }
     if (t === 'Good luck.') return one(["Sit down. This won't take long.", "Begin. Try not to disappoint me.", "Your move. Make it count."]);
     if ((m = t.match(/^(Blunder|Inaccurate)\. (?:I preferred )?(.+?)(?: was much stronger)?\.$/))) {
