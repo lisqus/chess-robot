@@ -103,19 +103,87 @@ showEval = i => {
   }).observe($('say'), { childList: true });
 })();
 
-// 1-minute games only: every level moves fast
+// 1-minute games only: the robot moves at a human pace, faster when its clock is low
 (() => {
   const bullet = () => $('time').value === '1';
+  const low = () => clock[game.turn()] < 15;
+  const wait = window.setTimeout.bind(window);
   const normalSearch = search;
   search = function (id, opts, go, onInfo) {
-    if (bullet() && game.turn() !== human) {
-      const cap = clock[game.turn()] < 10 ? 100 : go === 'go movetime 1200' ? 150 : 400;
-      go = go.startsWith('go depth') ? `${go} movetime ${cap}` : `go movetime ${Math.min(cap, +go.split(' ').pop())}`;
-    }
-    return normalSearch(id, opts, go, onInfo);
+    if (!bullet() || game.turn() === human) return normalSearch(id, opts, go, onInfo);
+    const first = go === 'go movetime 1200';
+    const cap = low() ? 100 : first ? 150 : 400;
+    const short = go.startsWith('go depth') ? `${go} movetime ${cap}` : `go movetime ${Math.min(cap, +go.split(' ').pop())}`;
+    const result = normalSearch(id, opts, short, onInfo);
+    if (first || !['max', 'beast'].includes($('level').value)) return result;
+    const pace = new Promise(r => wait(r, low() ? 150 : 600 + Math.random() * 900));
+    return Promise.all([result, pace]).then(x => x[0]);
   };
-  // also skip the human-like "Hmm…" pause
-  const wait = window.setTimeout.bind(window);
+  // the "Hmm" pause on the numbered levels
   window.setTimeout = (f, ms, ...rest) =>
-    wait(f, bullet() && $('think').textContent === 'Hmm…' && String(f).includes('[native code]') ? 50 : ms, ...rest);
+    wait(f, bullet() && $('think').textContent === 'Hmm…' && String(f).includes('[native code]') ?
+      (low() ? 100 : 400 + Math.random() * 1000) : ms, ...rest);
+})();
+
+// Arrows like chess.com: right-drag (or hold Option and drag). Click the board to clear.
+(() => {
+  const layer = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  layer.setAttribute('viewBox', '0 0 8 8');
+  layer.style.cssText = 'position:absolute;pointer-events:none;z-index:6';
+  $('play').appendChild(layer);
+  let arrows = [], from = null, moves = game.history().length;
+
+  const point = s => {
+    let x = 'abcdefgh'.indexOf(s[0]), y = 8 - s[1];
+    if (flipped) { x = 7 - x; y = 7 - y; }
+    return [x + .5, y + .5];
+  };
+  function draw() {
+    const b = $('board');
+    Object.assign(layer.style, { left: b.offsetLeft + 'px', top: b.offsetTop + 'px', width: b.offsetWidth + 'px', height: b.offsetHeight + 'px' });
+    layer.innerHTML = arrows.map(a => {
+      const [x1, y1] = point(a.from), [x2, y2] = point(a.to);
+      if (a.from === a.to) return `<circle cx="${x1}" cy="${y1}" r=".45" fill="none" stroke="${a.colour}" stroke-width=".08" opacity=".85"/>`;
+      const length = Math.hypot(x2 - x1, y2 - y1), angle = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI, end = length - .45;
+      return `<path transform="translate(${x1} ${y1}) rotate(${angle})" d="M.3 -.09H${end}V-.24L${length} 0L${end} .24V.09H.3Z" fill="${a.colour}" opacity=".8"/>`;
+    }).join('');
+  }
+  const square = e => document.elementsFromPoint(e.clientX, e.clientY).find(x => x.dataset?.s)?.dataset.s;
+  $('play').addEventListener('pointerdown', e => {
+    if (!e.target.closest('#board')) return;
+    if (e.button === 2 || e.altKey || e.ctrlKey) { e.preventDefault(); e.stopPropagation(); from = square(e); }
+    else { arrows = []; draw(); }
+  }, true);
+  addEventListener('pointerup', e => {
+    if (!from) return;
+    const to = square(e);
+    if (to) {
+      const same = arrows.findIndex(a => a.from === from && a.to === to);
+      same < 0 ? arrows.push({ from, to, colour: '#ffaa00' }) : arrows.splice(same, 1); // draw again to remove
+      draw();
+    }
+    from = null;
+  });
+  $('board').addEventListener('contextmenu', e => e.preventDefault());
+  addEventListener('resize', draw);
+
+  const arrowRender = render;
+  render = () => {
+    arrowRender();
+    if (game.history().length !== moves) { moves = game.history().length; arrows = []; }
+    draw();
+  };
+
+  // "Get a hint" now shows a green arrow too
+  const oldHint = $('hint').onclick;
+  $('hint').onclick = async () => {
+    const before = game.fen();
+    let best;
+    const current = search;
+    search = (...args) => current(...args).then(r => (best = r?.best, r));
+    const running = oldHint();
+    search = current;
+    await running;
+    if (best && game.fen() === before) { arrows = [{ from: best.slice(0, 2), to: best.slice(2, 4), colour: '#3cc46b' }]; draw(); }
+  };
 })();
