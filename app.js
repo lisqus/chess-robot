@@ -4,7 +4,7 @@ let game=new Chess(),human='w',flipped=false,sel=null,gen=0,thinking=false,ready
 let engine,onLine=()=>{},queue=Promise.resolve(),searching=false,before=null,audio;
 
 function beep(f,d=.09){try{audio=audio||new AudioContext();const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=f;g.gain.value=.08;o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+d)}catch(e){}}
-const say=t=>$('say').textContent=t;
+const say=t=>$('say').textContent=window.humanize?humanize(t):t; // humanize() is in features.js
 function warn(t){$('warn').textContent=t;beep(130,.25)}
 function status(t,busy){$('think').textContent=t;$('face').classList.toggle('busy',!!busy)}
 
@@ -102,6 +102,10 @@ async function turn(){
    if(elo)opts.UCI_Elo=elo;
    best=(await search(id,opts,'go depth '+depth))?.best;
    if(Math.random()<random){const m=game.moves({verbose:true}),r=m[Math.random()*m.length|0];best=r.from+r.to+(r.promotion?'q':'')}
+  }
+  if(!strong){ /* pause like a person: quick when forced, sometimes a longer think */
+   status('Hmm…',true);
+   await new Promise(r=>setTimeout(r,game.moves().length===1?300:500+Math.random()**2*2500));
   }
   if(id!==gen||!best)return;
   thinking=false;
