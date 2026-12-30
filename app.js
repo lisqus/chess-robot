@@ -10,7 +10,7 @@ function status(t,busy){$('think').textContent=t;$('face').classList.toggle('bus
 
 /* Levels: [skill, depth, chance of a random move, Elo limit] */
 const LEVELS={250:[0,1,.75],400:[0,1,.55],600:[0,1,.4],800:[0,1,.25],1000:[0,2,.12],1200:[2,4,0],1400:[4,8,0,1400],1600:[6,10,0,1600],1800:[8,11,0,1800],2000:[11,13,0,2000],2200:[14,15,0,2200],2500:[18,18,0,2500]};
-$('level').innerHTML=Object.keys(LEVELS).map(k=>`<option value="${k}">About ${k}</option>`).join('')+'<option value="max">Maximum (3 s a move)</option><option value="beast">BEAST (25 s a move)</option>';
+$('level').innerHTML=Object.keys(LEVELS).map(k=>`<option value="${k}">About ${k}</option>`).join('')+'<option value="max">Maximum (3 s a move)</option><option value="beast">BEAST (up to 25 s a move)</option>';
 $('level').value='1200';
 
 /* Engine */
@@ -87,7 +87,14 @@ async function turn(){
    if(!mating){
     let ms=lv==='beast'?25000:3000;
     if(+$('time').value)ms=Math.max(500,Math.min(ms,clock[game.turn()]*50));
-    best=(await search(id,{},'go movetime '+ms,i=>status(`${lv==='beast'?'BEAST mode':'Deep search'}, depth ${i.depth}…`,true)))?.best;
+    /* BEAST moves early once its choice has held for 6 depths (after at least 4 s).
+       While it keeps changing its mind, it can use the full 25 s. */
+    const start=Date.now();let pick,since=0,stopped=false;
+    if(game.moves().length>1)best=(await search(id,{},'go movetime '+ms,i=>{
+     status(`${lv==='beast'?'BEAST mode':'Deep search'}, depth ${i.depth}…`,true);
+     if(i.pv[0]!==pick){pick=i.pv[0];since=i.depth}
+     else if(lv==='beast'&&!stopped&&i.depth-since>=6&&Date.now()-start>=4000){stopped=true;engine.postMessage('stop')}
+    }))?.best;
    }
   }else{
    const [skill,depth,random,elo]=LEVELS[lv]||LEVELS[1200];
