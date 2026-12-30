@@ -3,7 +3,7 @@
   const VOICE = 'bm_george', SPEED = 0.95; // calm British male
   const code = `
     import { KokoroTTS } from 'https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm';
-    let tts, onGpu = false, queue = Promise.resolve();
+    let tts, onGpu = false, queue = Promise.resolve(), latest = 0;
     async function load(gpu) {
       onGpu = gpu;
       tts = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
@@ -13,7 +13,8 @@
       });
     }
     const make = text => tts.generate(text, { voice: '${VOICE}', speed: ${SPEED} });
-    onmessage = e => { queue = queue.then(async () => {
+    onmessage = e => { latest = e.data.id; queue = queue.then(async () => {
+      if (e.data.id < latest) return; // a newer line is waiting, so skip this one
       try {
         let out;
         try { out = await make(e.data.text); }
@@ -34,7 +35,7 @@
   voiceBox.parentNode.after(note);
   note.textContent = 'Loading Kokoro voice…';
 
-  let worker, failed = false, ready = false, id = 0, busy = false, source = null, watchdog;
+  let worker, failed = false, ready = false, id = 0, busy = false, source = null, watchdog, madeAt = 0;
   const computerTalk = talk, computerHush = hush;
   function fail(why) {
     ready = busy = false;
@@ -59,6 +60,7 @@
     last = { text: pending, at: Date.now() };
     worker.postMessage({ id: ++id, text: inWords(pending) });
     pending = '';
+    madeAt = game.history().length;
     clearTimeout(watchdog);
     watchdog = setTimeout(() => fail('took too long'), 60000);
   };
@@ -78,6 +80,7 @@
       // Chrome blocks sound until you have clicked on the page
       await Promise.race([audio.resume(), new Promise(r => setTimeout(r, 300))]);
       if (m.id !== id) return;
+      if (/^Mate in/.test(last.text) && game.history().length !== madeAt) { busy = false; return; } // count is out of date
       window.showCaption?.(last.text);
       if (audio.state !== 'running' || !voiceBox.checked) { busy = false; return; }
       const buffer = audio.createBuffer(1, m.data.length, m.rate);
