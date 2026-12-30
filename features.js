@@ -50,7 +50,7 @@ setInterval(() => {
 }, 1000);
 
 const baseReset = reset;
-const newGame = () => { score.counted = false; keepScore(); calmResign(); knock(0, .5, 1.1); knock(.09, .6, .95); resetClock(); graph = [0]; baseReset(); };
+const newGame = () => { score.counted = false; keepScore(); calmResign(); hush(); knock(0, .5, 1.1); knock(.09, .6, .95); resetClock(); graph = [0]; baseReset(); };
 $('new').onclick = $('side').onchange = $('time').onchange = newGame;
 const canUndo = () => ['max', 'beast'].includes($('level').value); // take-backs only on the two hardest levels
 const baseUndo = $('undo').onclick;
@@ -251,6 +251,7 @@ const pick = lines => {
 function humanize(t) {
   let m;
   if (t === 'Good luck.') return pick(['Hi! Good luck, have fun.', 'Alright, let us play. Good luck!', 'Ready when you are.', 'New game, fresh start. Good luck!']);
+  if (t === 'Solid move.' && Math.random() < .7) return $('say').textContent; // usually stays quiet
   if (t === 'Solid move.') return pick(['Nice one.', 'Okay, I see you.', 'Hmm, good move.', 'Fair enough.', 'You are making me work.', 'Not bad at all.']);
   if ((m = t.match(/^Blunder\. (.+) was much stronger\.$/))) return pick([`Ooh, are you sure? ${m[1]} was way better.`, `Oh! I will take that. You had ${m[1]}.`, `That one might hurt. ${m[1]} was the move.`]);
   if ((m = t.match(/^Inaccurate\. I preferred (.+)\.$/))) return pick([`Hmm. I would have played ${m[1]}.`, `Not quite. ${m[1]} looked nicer to me.`, `Interesting choice. I liked ${m[1]}.`]);
@@ -268,19 +269,46 @@ function humanize(t) {
 const voiceBox = $('voice');
 voiceBox.checked = true;
 voiceBox.parentNode.lastChild.textContent = ' Robot voice';
+const VOICE_KEY = 'chess-robot-voice';
+let voice = null, pending = '', talkTimer, waits = 0, speaking = null, last = { text: '', at: 0 };
+function lockVoice() { // choose once, remember it, and never switch
+  if (voice || !window.speechSynthesis) return;
+  const all = speechSynthesis.getVoices();
+  if (!all.length) return; // the browser has not loaded its voices yet
+  let saved; try { saved = localStorage.getItem(VOICE_KEY); } catch (e) {}
+  const english = all.filter(v => v.lang.startsWith('en'));
+  voice = all.find(v => v.name === saved) ||
+    ['Daniel', 'Aaron', 'Alex', 'Microsoft David'].map(n => english.find(v => v.name.startsWith(n))).find(Boolean) ||
+    english.find(v => v.localService) || english[0] || all[0];
+  try { localStorage.setItem(VOICE_KEY, voice.name); } catch (e) {}
+}
+lockVoice();
+window.speechSynthesis?.addEventListener('voiceschanged', lockVoice);
+
+// turn chess notation into words, so "Nxf3" is read as "knight takes f3"
+const inWords = text => text.replace(/O-O-O/g, 'castle queen side').replace(/O-O/g, 'castle king side')
+  .replace(/\b([KQRBN])[a-h]?[1-8]?(x?)([a-h][1-8])/g, (_, p, x, sq) => `${{ K: 'king', Q: 'queen', R: 'rook', B: 'bishop', N: 'knight' }[p]}${x ? ' takes' : ''} ${sq}`)
+  .replace(/\b[a-h]x([a-h][1-8])/g, 'pawn takes $1').replace(/=([QRBN])/g, ' promotes').replace(/[+#]/g, '');
+
+function talk() {
+  if (!pending || !voiceBox.checked) return;
+  lockVoice();
+  // wait for the voice to load, and let the current sentence finish
+  if ((!voice && waits++ < 12) || speechSynthesis.speaking) { talkTimer = setTimeout(talk, 250); return; }
+  speaking = new SpeechSynthesisUtterance(inWords(pending));
+  if (voice) { speaking.voice = voice; speaking.lang = voice.lang; }
+  speaking.pitch = .95; speaking.rate = 1;
+  last = { text: pending, at: Date.now() }; pending = '';
+  speechSynthesis.speak(speaking);
+}
+function hush() { pending = ''; clearTimeout(talkTimer); window.speechSynthesis?.cancel(); }
+voiceBox.addEventListener('change', () => { if (!voiceBox.checked) hush(); });
 new MutationObserver(() => {
   const text = $('say').textContent;
   if (!voiceBox.checked || !text || !window.speechSynthesis) return;
-  // turn chess notation into words, so "Nf3" is read as "knight f3"
-  const spoken = text.replace(/O-O-O/g, 'castle queen side').replace(/O-O/g, 'castle king side')
-    .replace(/\b([KQRBN])[a-h1-8]?(x?)([a-h][1-8])/g, (_, p, x, sq) => `${{ K: 'king', Q: 'queen', R: 'rook', B: 'bishop', N: 'knight' }[p]}${x ? ' takes' : ''} ${sq}`);
-  const u = new SpeechSynthesisUtterance(spoken);
-  u.lang = 'en-US'; u.pitch = .95; u.rate = .95; // relaxed, not robotic
-  const voices = speechSynthesis.getVoices(); // use the first chill-sounding voice this computer has
-  const chill = ['Daniel', 'Aaron', 'Alex', 'Google UK English Male'].map(n => voices.find(v => v.name.startsWith(n))).find(Boolean);
-  if (chill) { u.voice = chill; u.lang = chill.lang; }
-  speechSynthesis.cancel();
-  speechSynthesis.speak(u);
+  if (text === last.text && Date.now() - last.at < 8000) return; // do not repeat itself
+  pending = text; // only the newest comment waits its turn
+  clearTimeout(talkTimer); talkTimer = setTimeout(talk, 350);
 }).observe($('say'), { childList: true });
 
 // Your own recordings: if move.m4a / capture.m4a (or .mp3) are uploaded, they replace the made-up sounds
