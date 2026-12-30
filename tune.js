@@ -2,28 +2,39 @@
 (() => {
   let previous = '';
   const one = list => previous = (l => l[Math.random() * l.length | 0])(list.filter(x => x !== previous));
-  let lastBlunder = -99, warned = false;
+  let lastTaunt = -99, lastMate = 0, seen = 0;
+  const some = (chance, list) => Math.random() < chance ? one(list) : '';
   humanize = t => {
     let m;
     const n = game.history().length;
-    if (n < 2) { lastBlunder = -99; warned = false; } // new game
-    if (t === 'Good luck.') return one(["Let's play.", 'Your move.', 'Good luck.']);
-    if ((m = t.match(/^Blunder\. (.+) was much stronger\.$/))) {
-      if (n >= lastBlunder && n - lastBlunder < 10) return '';
-      lastBlunder = n; return one([`You missed ${m[1]}.`, `Mistake. ${m[1]} was there.`, "You'll regret that."]);
+    if (n < 2 || n < seen) { lastTaunt = -99; lastMate = 0; } // new game or undo
+    seen = n;
+    if (/forced mate/i.test(t)) return ''; // never tell the player they have a mate
+    if ((m = t.match(/checkmate you in (\d+)|Checkmate in (\d+)/i))) { // only the robot's mates
+      const k = +(m[1] || m[2]);
+      if (k === lastMate) return '';
+      lastMate = k;
+      return one([`Mate in ${k}. Your moves are pointless.`, `Mate in ${k}. There is no escape.`, `Mate in ${k}. You have already lost.`]);
     }
-    if (t === 'Checkmate. You win!') return one(['Well played.', 'You got me. Good game.']);
-    if (t === 'Checkmate. I win.') return one(['Checkmate. Good game.', "That's mate."]);
-    if ((m = t.match(/checkmate you in (\d+)|Checkmate in (\d+)/i)) || /I will win|keep fighting/.test(t)) {
-      if (warned) return '';
-      warned = true; const k = m && +(m[1] || m[2]);
-      return k ? `Mate in ${k}.` : one(["You're in trouble.", "I'm winning this."]);
+    if (t === 'Good luck.') return one(["Sit down. This won't take long.", "Begin. Try not to disappoint me.", "Your move. Make it count."]);
+    if ((m = t.match(/^(Blunder|Inaccurate)\. (?:I preferred )?(.+?)(?: was much stronger)?\.$/))) {
+      const better = m[2].includes('#') ? '' : ` ${m[2]} was there.`;
+      return m[1] === 'Blunder' ? one([`Terrible.${better}`, `That was careless.${better}`, `You just threw that away.${better}`])
+        : one([`Weak.${better}`, `Sloppy.${better}`, `Is that your best?${better}`]);
     }
-    if (/queen/i.test(t) && /Noooo|needed that/.test(t)) return one(['My queen. Nicely done.', 'That hurts.']);
-    if (/queen/i.test(t) && /Thank you|Got your/.test(t)) return one(["I'll take the queen.", "There goes your queen."]);
-    // small talk: stay quiet
-    if (/^(Solid move\.|Inaccurate\.|Check!$)/.test(t) || /using that|you got one|^Ouch\.$|I will take that, thanks|^Yoink|One for me/.test(t)) return '';
-    return t; // hints, draws, resigning and results still show
+    if (t === 'Solid move.') return some(.45, ["Adequate.", "Acceptable. It won't save you.", "Fine. I expected it.", "You're only delaying this."]);
+    if (t === 'Check!') return game.turn() === human ? one(["Check. Run.", "Check. Your king is exposed.", "Check. Hide while you can."]) : one(["A check. Is that all?", "That changes nothing."]);
+    if (t === 'Checkmate. You win!') return one(["You won. Enjoy it. It won't happen twice.", "Well played. I want a rematch."]);
+    if (t === 'Checkmate. I win.') return one(["Checkmate. As expected.", "Checkmate. You never had a chance."]);
+    if (/I will win|keep fighting/.test(t)) {
+      if (n - lastTaunt < 8) return '';
+      lastTaunt = n; return one(["This game is over. You just don't know it.", "You're being crushed.", "Keep playing. It changes nothing."]);
+    }
+    if (/queen/i.test(t) && /Noooo|needed that/.test(t)) return one(["Take it. You'll still lose.", "Enjoy my queen while you can."]);
+    if (/queen/i.test(t) && /Thank you|Got your/.test(t)) return one(["Your queen is mine. Pathetic.", "No queen. No hope."]);
+    if (/using that|you got one|^Ouch\.$/.test(t)) return some(.7, ["A small loss.", "You'll pay for that.", "Lucky."]);
+    if (/I will take that, thanks|^Yoink|One for me/.test(t)) return some(.7, ["Mine.", "Careless of you.", "Another one gone."]);
+    return t;
   };
 
   // Opening moves BEAST can play instantly
@@ -68,3 +79,26 @@
 })();
 const soundBeep = beep;
 beep = (f, d) => f === 880 && samples.check ? playSample(samples.check) : soundBeep(f, d);
+
+// Hide the score when it would show that the player has a forced mate
+const tunedEval = showEval;
+showEval = i => {
+  const mine = i.type === 'mate' && (white(i) > 0) === (human === 'w');
+  const height = $('fill').style.height;
+  tunedEval(i);
+  if (mine) { $('score').textContent = 'Score hidden'; $('fill').style.height = height; }
+};
+
+// Subtitles: one box that shows the line being spoken and stays until the next one
+(() => {
+  const box = document.createElement('div');
+  box.setAttribute('aria-hidden', 'true');
+  box.style.cssText = 'min-height:52px;padding:10px 12px;border-left:4px solid var(--led);background:#10161e;color:var(--ink);border-radius:8px;font-size:17px';
+  $('say').after(box);
+  Object.assign($('say').style, { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', opacity: 0 });
+  window.showCaption = t => { if (t) box.textContent = t; };
+  showCaption($('say').textContent);
+  new MutationObserver(() => {
+    if (!voiceBox.checked || !window.speechSynthesis) showCaption($('say').textContent);
+  }).observe($('say'), { childList: true });
+})();
