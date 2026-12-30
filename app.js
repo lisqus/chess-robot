@@ -24,7 +24,7 @@ function boot(backup){
  engine.onerror=e=>{e.preventDefault();if(!ready)fail(e.message||'file blocked')};
  engine.onmessage=e=>{
   const l=String(e.data);
-  if(l==='uciok')engine.postMessage('isready');
+  if(l==='uciok'){engine.postMessage('setoption name Hash value 128');engine.postMessage('isready')}
   else if(l==='readyok'&&!ready){clearTimeout(timer);ready=true;$('warn').textContent='';status('Ready.');turn()}
   else onLine(l);
  };
@@ -74,10 +74,12 @@ async function turn(){
    if(before.ply===n-1)say(loss>=250?`Blunder. ${before.best} was much stronger.`:loss>=100?`Inaccurate. I preferred ${before.best}.`:'Solid move.');
   }
   const mating=a.type==='mate'&&a.v>0;
-  if(mating)say(`I see a forced mate in ${a.v}.`);
+  const winning=mating||(a.type==='cp'&&a.v>=700);
+  if(mating)say(`Resistance is pointless. I will win: checkmate in ${a.v}.`);
+  else if(winning)say('Further moves are pointless. I will win.');
   let best=a.best;const lv=$('level').value;
-  if(!mating){
-   if(lv==='max')best=(await search(id,{},'go movetime 3000',i=>status(`Deep search, depth ${i.depth}…`,true)))?.best;
+  if(!mating&&(lv==='max'||!winning)){
+   if(lv==='max')best=(await search(id,{},'go movetime 8000',i=>status(`Deep search, depth ${i.depth}…`,true)))?.best;
    else{
     const cfg={800:[{'Skill Level':0},1],1200:[{'Skill Level':2},4],1600:[{'Skill Level':6,'UCI_LimitStrength':true,'UCI_Elo':1600},10],2200:[{'Skill Level':14,'UCI_LimitStrength':true,'UCI_Elo':2200},15]}[lv];
     best=(await search(id,cfg[0],'go depth '+cfg[1]))?.best;
@@ -89,7 +91,8 @@ async function turn(){
   apply({from:best.slice(0,2),to:best.slice(2,4),promotion:best[4]});
  }else{
   if(a.best&&now!==null)before={score:now,best:san(a.best),ply:game.history().length};
-  if(a.type==='mate')say(a.v>0?`You have a forced mate in ${a.v}. Find it.`:`Danger: I can force mate in ${-a.v}.`);
+  if(a.type==='mate')say(a.v>0?`You have a forced mate in ${a.v}. Find it.`:`Your move is pointless. I will checkmate you in ${-a.v}.`);
+  else if(a.type==='cp'&&a.v<=-700)say('You can keep playing, but I will win.');
   status('Your move.');
  }
 }
@@ -119,13 +122,13 @@ function render(){
  b.innerHTML='';
  for(let i=0;i<64;i++){
   const n=flipped?63-i:i,r=n>>3,f=n%8,s='abcdefgh'[f]+(8-r),p=grid[r][f],e=document.createElement('button');
-  e.className='sq'+((r+f)%2?' d':'');e.dataset.s=s;
+  e.className='sq'+((r+f)%2?' d':'');e.dataset.s=s;e.dataset.f=s[0];e.dataset.r=s[1];
   e.setAttribute('aria-label',s+(p?' '+p.color+p.type:''));
   if(last&&(s===last.from||s===last.to))e.classList.add('last');
   if(s===sel)e.classList.add('sel');
   if(p&&p.type==='k'&&p.color===game.turn()&&game.in_check())e.classList.add('chk');
   if(dots.some(m=>m.to===s))e.classList.add('dot',...(p?['cap']:[]));
-  if(p)e.innerHTML=`<span class="${p.color}">${G[p.type]}\uFE0E</span>`;
+  if(p)e.innerHTML=`<span class="pc ${p.color}${p.type}">${G[p.type]}\uFE0E</span>`;
   e.onclick=ev=>{if(ev.detail===0)press(s)};
   b.appendChild(e);
  }
