@@ -37,16 +37,7 @@ const basePress = press;
 press = s => ended ? warn('The game is over. Start a new game.') : basePress(s);
 
 const baseApply = apply;
-apply = mv => {
-  if (ended) return false;
-  const byAI = game.turn() !== human, ok = baseApply(mv);
-  if (ok && /[kq]/.test(game.history({ verbose: true }).pop().flags)) knock(.17); // castling: the rook lands too
-  if (ok && byAI && $('voice').checked && window.speechSynthesis) {
-    const m = game.history({ verbose: true }).pop();
-    speechSynthesis.speak(new SpeechSynthesisUtterance(`${m.from} to ${m.to}${game.in_check() ? ', check' : ''}`));
-  }
-  return ok;
-};
+apply = mv => ended ? false : baseApply(mv);
 
 setInterval(() => {
   if (!+$('time').value || !ready || ended || game.game_over() || !game.history().length) return;
@@ -148,7 +139,9 @@ function knock(delay = 0, volume = 1, pitch = 1) {
 }
 const tone = beep;
 beep = (f, d) => {
-  if (f === 520) knock();                                             // move
+  if (f === 520 && samples.move) playSample(samples.move);
+  else if (f === 260 && (samples.capture || samples.move)) playSample(samples.capture || samples.move);
+  else if (f === 520) knock();                                             // move
   else if (f === 260) { knock(0, .8, 1.35); knock(.075, 1.15, .85); } // capture: hit, then set down
   else if (f === 130) knock(0, .6, .55);                              // illegal move: dull thud
   else tone(f, d);                                                    // check keeps its alert tone
@@ -243,7 +236,46 @@ function humanize(t) {
   if (t === 'Check!') return game.turn() === human ? pick(['Check! Watch your king.', 'Check. Your move!']) : pick(['Whoa, check! Okay.', 'Oh, you got my king.']);
   if (t === 'Checkmate. You win!') return pick(['Wow, you got me. Well played!', 'Checkmate... good game. Rematch?']);
   if (t === 'Checkmate. I win.') return pick(['Checkmate. Good game!', 'That is mate. You put up a fight!']);
+  // teasing when you are losing (chess only, all in good fun)
+  if ((m = t.match(/^Your move is pointless\. I will checkmate you in (\d+)\.$/))) return pick([`That move is pointless. I can see checkmate in ${m[1]}.`, `Tick tock. Checkmate in ${m[1]}, and I can already see it.`, `Move whatever you like. I see mate in ${m[1]}.`]);
+  if ((m = t.match(/^Resistance is pointless\. Checkmate in (\d+)\.$/))) return pick([`Checkmate in ${m[1]}. Start counting.`, `Resistance is pointless. Mate in ${m[1]}.`, `${m[1]} more and it is over. Any last words for your king?`]);
+  if (t === 'Further moves are pointless. I will win.' || t === 'You can keep playing, but I will win.' || t === 'I am ahead, but keep fighting.') return pick(['That move is pointless. I will win.', 'You are still playing? Brave.', 'Your king looks nervous. He should be.', 'Keep going if you like. I enjoy this part.', 'I have seen better positions. Mostly mine.']);
   return t;
+}
+
+// Robot voice: reads every comment aloud
+const voiceBox = $('voice');
+voiceBox.checked = true;
+voiceBox.parentNode.lastChild.textContent = ' Robot voice';
+new MutationObserver(() => {
+  const text = $('say').textContent;
+  if (!voiceBox.checked || !text || !window.speechSynthesis) return;
+  // turn chess notation into words, so "Nf3" is read as "knight f3"
+  const spoken = text.replace(/O-O-O/g, 'castle queen side').replace(/O-O/g, 'castle king side')
+    .replace(/\b([KQRBN])[a-h1-8]?(x?)([a-h][1-8])/g, (_, p, x, sq) => `${{ K: 'king', Q: 'queen', R: 'rook', B: 'bishop', N: 'knight' }[p]}${x ? ' takes' : ''} ${sq}`);
+  const u = new SpeechSynthesisUtterance(spoken);
+  u.lang = 'en-US'; u.pitch = .7; u.rate = 1.05;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+}).observe($('say'), { childList: true });
+
+// Your own recordings: if move.m4a / capture.m4a (or .mp3) are uploaded, they replace the made-up sounds
+const samples = {};
+['move', 'capture'].forEach(async name => {
+  for (const ext of ['m4a', 'mp3']) {
+    try {
+      const r = await fetch(`${name}.${ext}`);
+      if (!r.ok) continue;
+      audio = audio || new AudioContext();
+      samples[name] = await audio.decodeAudioData(await r.arrayBuffer());
+      return;
+    } catch (e) {}
+  }
+});
+function playSample(buffer) {
+  audio.resume();
+  const s = audio.createBufferSource();
+  s.buffer = buffer; s.connect(audio.destination); s.start();
 }
 let faceTimer;
 function face(eyes) {
