@@ -9,14 +9,23 @@ function warn(t){$('warn').textContent=t;beep(130,.25)}
 function status(t,busy){$('think').textContent=t;$('face').classList.toggle('busy',!!busy)}
 
 /* Engine */
-function boot(){
- const fail=()=>status('The engine could not load. Check your connection, then reload.');
- try{engine=new Worker('stockfish.js')}catch(e){return fail()}
- engine.onerror=fail;
+const BACKUP='https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js';
+function boot(backup){
+ let timer;
+ const fail=why=>{
+  clearTimeout(timer);if(engine)engine.terminate();
+  if(!backup){status('Trying the backup engine…',true);return boot(true)}
+  status('No engine could start: '+why);
+ };
+ try{
+  engine=new Worker(backup?URL.createObjectURL(new Blob([`importScripts("${BACKUP}")`],{type:'text/javascript'})):'stockfish.js');
+ }catch(e){return fail(e.message)}
+ timer=setTimeout(()=>fail('it took too long'),60000);
+ engine.onerror=e=>{e.preventDefault();if(!ready)fail(e.message||'file blocked')};
  engine.onmessage=e=>{
   const l=String(e.data);
   if(l==='uciok')engine.postMessage('isready');
-  else if(l==='readyok'&&!ready){ready=true;status('Ready.');turn()}
+  else if(l==='readyok'&&!ready){clearTimeout(timer);ready=true;$('warn').textContent='';status('Ready.');turn()}
   else onLine(l);
  };
  engine.postMessage('uci');
@@ -70,7 +79,7 @@ async function turn(){
   if(!mating){
    if(lv==='max')best=(await search(id,{},'go movetime 3000',i=>status(`Deep search, depth ${i.depth}…`,true)))?.best;
    else{
-    const cfg={800:[{'Skill Level':0},1],1200:[{'Skill Level':2},4],1600:[{'UCI_LimitStrength':true,'UCI_Elo':1600},10],2200:[{'UCI_LimitStrength':true,'UCI_Elo':2200},15]}[lv];
+    const cfg={800:[{'Skill Level':0},1],1200:[{'Skill Level':2},4],1600:[{'Skill Level':6,'UCI_LimitStrength':true,'UCI_Elo':1600},10],2200:[{'Skill Level':14,'UCI_LimitStrength':true,'UCI_Elo':2200},15]}[lv];
     best=(await search(id,cfg[0],'go depth '+cfg[1]))?.best;
     if(lv==='800'&&Math.random()<.3){const m=game.moves({verbose:true}),r=m[Math.random()*m.length|0];best=r.from+r.to+(r.promotion?'q':'')}
    }
