@@ -95,7 +95,7 @@
       };
       for (const o of ['UCI_LimitStrength value false', 'Skill Level value 20', 'MultiPV value 2']) engine.postMessage('setoption name ' + o);
       engine.postMessage('position startpos' + (list.length ? ' moves ' + list.join(' ') : ''));
-      engine.postMessage(`go depth ${depth.value} movetime 8000`);
+      engine.postMessage('go depth 16 movetime 8000');
     }));
   }
 
@@ -188,7 +188,7 @@
     view.querySelector('#rvh').textContent = `Game review: move ${at} of ${moves.length}`;
     draw(position(at), v && v.arrow, m, v && v.label);
     gauge(evals[at].cp);
-    text(v ? v.text : 'Press Next or use your arrow keys.');
+    coach(at - 1); buttons(at - 1);
     view.querySelectorAll('#rvn button').forEach((b, i) => { b.classList.toggle('on', i === at - 1); if (i === at - 1) b.scrollIntoView({ block: 'nearest' }); });
     const x = view.querySelector('#rvx'), px = at / moves.length * 300;
     x.setAttribute('x1', px); x.setAttribute('x2', px);
@@ -199,9 +199,9 @@
     const of = c => seen.filter((v, i) => moves[i].color === c);
     const acc = c => { const l = of(c); return l.length ? (l.reduce((t, v) => t + v.accuracy, 0) / l.length).toFixed(1) : '-'; };
     const points = evals.map((e, i) => `${i / moves.length * 300},${70 - percent(e.cp) * .7}`).join(' ');
-    side.innerHTML = `<svg id="rvg" viewBox="0 0 300 70" preserveAspectRatio="none" aria-label="Who was ahead"><polygon points="0,70 ${points} 300,70" fill="#f4f1ea"/><line id="rvx" y1="0" y2="70" stroke="#4fe3d0" stroke-width="2"/></svg><div id="rvn"></div><table><tr><th></th><th>${imported ? 'White' : 'You'}</th><th>${imported ? 'Black' : 'Robot'}</th></tr><tr><th>Accuracy</th><th>${acc(me)}</th><th>${acc(them)}</th></tr>` +
+    side.innerHTML = `<p style="margin:0;font-weight:600">Accuracy: ${imported ? 'White' : 'You'} ${acc(me)}, ${imported ? 'Black' : 'Robot'} ${acc(them)}</p><svg id="rvg" viewBox="0 0 300 70" preserveAspectRatio="none" aria-label="Who was ahead"><polygon points="0,70 ${points} 300,70" fill="#f4f1ea"/><line id="rvx" y1="0" y2="70" stroke="#4fe3d0" stroke-width="2"/></svg><div id="rvn"></div><details><summary>All move ratings</summary><table><tr><th></th><th>${imported ? 'White' : 'You'}</th><th>${imported ? 'Black' : 'Robot'}</th></tr><tr><th>Accuracy</th><th>${acc(me)}</th><th>${acc(them)}</th></tr>` +
       Object.entries(KIND).map(([k, [icon, colour]]) => `<tr><td style="text-align:left;color:${colour}">${icon} ${k}</td><td>${of(me).filter(v => v.label === k).length}</td><td>${of(them).filter(v => v.label === k).length}</td></tr>`).join('') +
-      `</table>`;
+      `</table></details>`;
     side.querySelector('#rvg').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); step(Math.round((e.clientX - r.left) / r.width * moves.length)); };
     const list = side.querySelector('#rvn');
     moves.forEach((m, i) => {
@@ -228,11 +228,9 @@
     const before = await look(list, position(at - 1)), after = await look([...list, uci(move)], c);
     if (id !== run) return;
     const v = judge(position(at - 1), move, before, after);
-    draw(c, v.arrow, move, v.label); gauge(after.cp); text(v.text + ' Press Back to the game move to return.'); say(v.text);
+    draw(c, v.arrow, move, v.label); gauge(after.cp); text(v.text + ' Press ◀ or ▶ to carry on.'); say(v.text);
   }
 
-  const depth = document.createElement('select');
-  depth.innerHTML = '<option value="12">Fast (depth 12)</option><option value="15" selected>Standard (depth 15)</option><option value="18">Deep (depth 18)</option>';
   const box = document.createElement('textarea');
   box.id = 'rvp'; box.placeholder = 'Paste a PGN here to analyze any game';
   const analyze = button('Analyze game', () => {
@@ -241,7 +239,7 @@
     if (!pgn || /\[FEN /.test(pgn) || !c.load_pgn(pgn, { sloppy: true })) return warn('I could not read that PGN.');
     start(c.history({ verbose: true }));
   });
-  bar.after(box, depth, analyze);
+  bar.after(box, analyze);
 
   async function follow() {
     const v = at && evals[at], id = ++playing;
@@ -255,6 +253,35 @@
       await new Promise(r => setTimeout(r, 1100));
       if (id !== playing || view.hidden) return;
     }
+  }
+
+  const BAD = /Inacc|Mist|Miss|Blun/;
+  const mineMove = i => imported || moves[i].color === human;
+  const who = i => imported ? (i % 2 ? 'Black' : 'White') : moves[i].color === human ? 'You' : 'The robot';
+  function tip(v, i) {
+    if (/hangs|taking the/.test(v.text)) return 'Before you move, check which of your pieces can be taken.';
+    if (/fork/.test(v.text)) return 'Watch for one enemy piece attacking two of yours.';
+    if (/allows a forced/.test(v.text)) return 'Look at every check your opponent could give next.';
+    if (/forced checkmate here/.test(v.text)) return 'Look at all your checks first. One led to mate.';
+    return i < 20 ? 'In the opening, bring out knights and bishops, take the centre and castle.' : i < 60 ? 'Ask what your opponent wants to do before choosing a move.' : 'In the endgame, use your king and push passed pawns.';
+  }
+  const keys = () => seen.map((v, i) => i).filter(i => mineMove(i) && (BAD.test(seen[i].label) || /Brill|Great/.test(seen[i].label)));
+  function coach(i) {
+    const e = view.querySelector('#rvt');
+    if (i < 0) {
+      const bad = keys().filter(k => BAD.test(seen[k].label)), worst = [...bad].sort((a, b) => seen[a].accuracy - seen[b].accuracy)[0];
+      e.innerHTML = worst === undefined ? '<b>Well played.</b><p>I found no clear mistakes. Press Next key moment to see the highlights.</p>'
+        : `<b>Let’s look at ${bad.length} moment${bad.length > 1 ? 's' : ''} to improve.</b><p>The biggest was move ${Math.floor(worst / 2) + 1}, ${moves[worst].san}.</p><p>💡 ${tip(seen[worst], worst)}</p><p>Press <b>Next key moment</b> to start.</p>`;
+      return;
+    }
+    const v = seen[i];
+    e.innerHTML = `<b style="color:${KIND[v.label][1]}">${KIND[v.label][0]} ${v.label}</b><p>${who(i)} played ${v.text.replace(/: [^.]+\./, '.')}</p>` +
+      (BAD.test(v.label) && mineMove(i) ? `<p>💡 ${tip(v, i)}</p><p>Press <b>Try again</b> to find a better move.</p>` : '');
+  }
+  function buttons(i) {
+    const bad = i >= 0 && BAD.test(seen[i].label);
+    view.querySelector('#try').hidden = !bad || !mineMove(i);
+    view.querySelector('#why').hidden = !bad;
   }
 
   async function start(pasted) {
@@ -277,10 +304,11 @@
       if (id !== run) return;
     }
     seen = moves.map((m, i) => judge(position(i), m, results[i], results[i + 1]));
-    controls.prepend(button('◀ Back', () => step(at - 1)), button('Next ▶', () => step(at + 1)),
-      button('Next mistake', () => { const i = seen.findIndex((v, i) => i >= at && (imported || moves[i].color === human) && /Inacc|Mist|Miss|Blun/.test(v.label)); i < 0 ? text('No more mistakes of yours.') : step(i + 1); }),
-      button('Try a better move', () => { if (!at) return; trying = true; picked = null; draw(position(at - 1)); text('Your turn: click a piece, then a square.'); }),
-      button('Back to the game move', () => step(at)), button('Show follow-up', follow));
+    const next = button('Next key moment ▶', () => { const k = keys().find(i => i >= at); k === undefined ? (coach(-1), text('That was the last key moment. Good work going through them.')) : step(k + 1); });
+    next.classList.add('main');
+    const tryIt = button('Try again', () => { trying = true; picked = null; playing++; draw(position(at - 1)); text('Your turn. Click a piece, then a square.'); }); tryIt.id = 'try';
+    const why = button('Show why', follow); why.id = 'why';
+    controls.prepend(button('◀', () => step(at - 1)), button('▶', () => step(at + 1)), next, tryIt, why);
     evals = results;
     summary();
     step(0);
@@ -297,4 +325,20 @@
   };
   try { if (!localStorage.getItem('chess-robot-reset-1')) { localStorage.setItem('chess-robot-reset-1', '1'); zero(); } } catch (e) {}
   render();
+
+  // Side panel: only the everyday controls stay visible (voice.js adds its note after this)
+  css.textContent += `aside>*{order:0!important}
+aside button.c,#rvc button{padding:11px 14px;border-radius:12px;font-size:14px}
+#new,#rvc .main,.row button.go{background:#4fe3d0;border-color:#4fe3d0;color:#08201d}
+#more{border:1px solid var(--line);border-radius:12px;padding:10px}#more summary,#rvs summary{cursor:pointer;font-weight:600}
+#more>:not(summary){margin-top:10px}#more textarea{width:100%}
+#rvt p{margin:8px 0 0}#rvt>b{font-size:19px}#rvc [hidden]{display:none}`;
+  const more = document.createElement('details');
+  more.id = 'more';
+  more.innerHTML = '<summary>More options</summary>';
+  const label = id => $(id).closest('label'), scoreBox = [...document.querySelectorAll('aside>div')].find(d => d.textContent.includes('Draws'));
+  const extras = [label('side'), label('time'), $('flip'), label('voice'), box, analyze, bar.lastElementChild, $('save').parentNode, scoreBox, $('graph'), $('pgn')];
+  more.append(...extras.filter(Boolean));
+  const main = [$('face'), $('score'), $('say'), $('say').nextElementSibling, $('warn'), label('level'), $('new').parentNode, bar, $('draw').parentNode, $('clocks'), $('taken'), more];
+  document.querySelector('aside').append(...main);
 })();
