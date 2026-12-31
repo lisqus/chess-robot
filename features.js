@@ -58,14 +58,6 @@ $('undo').onclick = () => !canUndo() ? warn('Undo is only for Maximum and BEAST.
   ended ? warn('The game is over. Start a new game.') : baseUndo();
 $('level').addEventListener('change', () => render());
 
-$('hint').onclick = async () => {
-  if (!ready || thinking || ended || game.game_over()) return warn('No hint available right now.');
-  const id = gen;
-  const r = await search(id, { UCI_LimitStrength: false, 'Skill Level': 20 }, 'go movetime 1000');
-  if (!r || id !== gen || !r.best) return;
-  say(`Hint: try ${san(r.best)}.`);
-  [r.best.slice(0, 2), r.best.slice(2, 4)].forEach(s => document.querySelector(`[data-s="${s}"]`).classList.add('sel'));
-};
 $('save').onclick = () => {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([game.pgn()], { type: 'text/plain' }));
