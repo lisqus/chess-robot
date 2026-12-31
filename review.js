@@ -18,12 +18,21 @@
   const zero = () => { Object.assign(score, { you: 0, ai: 0, draws: 0 }); score.counted = !!result(); keepScore(); render(); };
   const css = document.createElement('style');
   css.textContent = `#undo{display:none!important}
-#rv{position:fixed;inset:0;z-index:20;background:#0e131a;color:var(--ink);overflow:auto;padding:16px;text-align:center}
+#rv{--s:min(92vw,66vh,560px);position:fixed;inset:0;z-index:20;background:#0e131a;color:var(--ink);overflow:auto;padding:16px;text-align:center}
 #rv[hidden]{display:none}
-#rvb{position:relative;display:grid;grid-template-columns:repeat(8,1fr);width:min(92vw,62vh);margin:10px auto}
+#rvm{display:flex;flex-wrap:wrap;gap:16px;justify-content:center;align-items:flex-start}
+#rvl{display:flex;gap:8px;height:var(--s)}
+#rve{width:14px;background:#05080c;display:flex;flex-direction:column-reverse}#rve.flip{flex-direction:column}#rve i{background:#f4f1ea;height:50%}
+#rvb{position:relative;display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);width:var(--s);height:var(--s)}
+#rvb .badge{position:absolute;right:0;top:0;z-index:3;width:42%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font:700 calc(var(--s)/36) sans-serif;color:#fff}
+#rvs{width:min(92vw,340px);background:var(--panel);border-radius:12px;padding:12px}
+#rvs table{width:100%;border-collapse:collapse;font-size:14px}#rvs td,#rvs th{padding:2px}
+#rvg{width:100%;height:70px;background:#3a4452;cursor:pointer;margin:8px 0}
+#rvn{display:grid;grid-template-columns:34px 1fr 1fr;gap:2px;max-height:28vh;overflow:auto;text-align:left;font-size:14px}
+#rvn button{background:none;border:0;color:var(--ink);text-align:left;cursor:pointer;border-radius:5px}#rvn button.on{background:#2c3847}
 #rvb .sq{aspect-ratio:1;min-width:0}
 #rvb svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-#rvt{max-width:560px;margin:8px auto;min-height:72px;font-size:17px}
+#rvt{max-width:560px;margin:8px auto;min-height:52px;font-size:16px}
 #rv button.c{margin:4px}`;
   document.head.appendChild(css);
   const button = (text, run) => { const b = document.createElement('button'); b.className = 'c'; b.textContent = text; b.onclick = run; return b; };
@@ -33,11 +42,39 @@
   $('face').after(bar);
 
   const view = document.createElement('div');
+  css.textContent += `#rvr{width:min(92vw,380px);text-align:left}
+#rvt{background:#f4f1ea;color:#15202b;border-radius:14px;padding:12px 14px;margin:0 0 10px;max-width:none}
+#rvs{width:auto}#rvs table{margin-top:10px}#rvp{width:100%;height:90px}`;
+  document.head.appendChild(css);
   view.id = 'rv'; view.hidden = true;
-  view.innerHTML = '<h2 id="rvh"></h2><div id="rvb"></div><div id="rvt" aria-live="polite"></div><div id="rvc"></div>';
+  view.innerHTML = '<h2 id="rvh"></h2><div id="rvm"><div><div id="rvl"><div id="rve"><i></i></div><div id="rvb"></div></div><div id="rvc"></div></div><div id="rvr"><div id="rvt" aria-live="polite"></div><div id="rvs"></div></div></div>';
   document.body.appendChild(view);
 
-  let moves = [], seen = [], at = 0, trying = false, picked = null, run = 0;
+  // label: [symbol, colour]
+  const KIND = { Brilliant: ['!!', '#1baca6'], Great: ['!', '#5c8bb0'], Book: ['📖', '#a88865'], 'Best move': ['★', '#81b64c'], Excellent: ['👍', '#81b64c'], 'Good move': ['✓', '#77915f'], Inaccuracy: ['?!', '#d9a520'], Mistake: ['?', '#e58f2a'], Miss: ['✗', '#e06c5c'], Blunder: ['??', '#ca3431'] };
+  // well-known opening lines
+  const BOOK = [
+    'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7', 'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3', 'e4 e5 Nf3 Nc6 d4 exd4 Nxd4', 'e4 e5 Nf3 Nf6 Nxe5 d6', 'e4 e5 Nf3 d6 d4',
+    'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6', 'e4 c5 Nf3 Nc6 d4 cxd4 Nxd4', 'e4 c5 Nf3 e6 d4 cxd4 Nxd4', 'e4 e6 d4 d5 Nc3 Nf6', 'e4 e6 d4 d5 e5 c5', 'e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5', 'e4 d5 exd5 Qxd5 Nc3 Qa5', 'e4 d6 d4 Nf6 Nc3 g6',
+    'd4 d5 c4 e6 Nc3 Nf6 Bg5 Be7', 'd4 d5 c4 c6 Nf3 Nf6 Nc3', 'd4 d5 c4 dxc4 Nf3 Nf6', 'd4 d5 Bf4 Nf6 e3', 'd4 Nf6 c4 e6 Nc3 Bb4', 'd4 Nf6 c4 g6 Nc3 Bg7 e4 d6', 'd4 Nf6 c4 e6 Nf3 d5 Nc3',
+    'c4 e5 Nc3 Nf6 Nf3 Nc6', 'c4 c5 Nf3 Nf6', 'Nf3 d5 g3 Nf6 Bg2 e6'
+  ].map(l => l + ' ');
+  const worth = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+  // Does the move leave a piece (not a pawn) that can be taken for a material loss?
+  function sacrifice(c, move) {
+    c.move(move.san);
+    const found = c.moves({ verbose: true }).some(x => {
+      if (!x.captured || x.captured === 'p') return false;
+      c.move(x.san);
+      const back = c.moves({ verbose: true }).some(y => y.to === x.to);
+      c.undo();
+      return worth[x.captured] - (back ? worth[x.piece] : 0) - (worth[move.captured] || 0) >= 2;
+    });
+    c.undo();
+    return found;
+  }
+  const percent = cp => 100 / (1 + Math.exp(-.00368 * cp));
+  let evals = [], moves = [], seen = [], at = 0, playing = 0, imported = false, trying = false, picked = null, run = 0;
   const uci = m => m.from + m.to + (m.promotion || '');
   const position = n => { const c = new Chess(); moves.slice(0, n).forEach(m => c.move(m.san)); return c; };
   const names = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' };
@@ -49,14 +86,16 @@
     return queue = queue.then(() => new Promise(done => {
       let info = { cp: 0 };
       searching = true;
+      let second;
       onLine = l => {
         const m = l.match(/score (cp|mate) (-?\d+).*? pv (.+)/);
+        if (m && / multipv 2 /.test(l)) { second = sign * (m[1] === 'mate' ? Math.sign(m[2]) * 10000 : +m[2]); return; }
         if (m && !/bound/.test(l)) info = { cp: sign * (m[1] === 'mate' ? Math.sign(m[2]) * (10000 - Math.abs(m[2])) : +m[2]), mate: m[1] === 'mate' ? sign * m[2] : 0, pv: m[3].split(' ') };
-        if (l.startsWith('bestmove')) { searching = false; done({ ...info, best: l.split(' ')[1] }); }
+        if (l.startsWith('bestmove')) { searching = false; engine.postMessage('setoption name MultiPV value 1'); done({ ...info, second, best: l.split(' ')[1] }); }
       };
-      for (const o of ['UCI_LimitStrength value false', 'Skill Level value 20']) engine.postMessage('setoption name ' + o);
+      for (const o of ['UCI_LimitStrength value false', 'Skill Level value 20', 'MultiPV value 2']) engine.postMessage('setoption name ' + o);
       engine.postMessage('position startpos' + (list.length ? ' moves ' + list.join(' ') : ''));
-      engine.postMessage('go movetime 500');
+      engine.postMessage(`go depth ${depth.value} movetime 8000`);
     }));
   }
 
@@ -68,9 +107,23 @@
     const best = before.best && fenGame.move({ from: before.best.slice(0, 2), to: before.best.slice(2, 4), promotion: before.best[4] });
     if (best) fenGame.undo();
     const same = before.best === uci(move);
-    const label = same ? 'Best move' : loss < 5 ? 'Good move' : loss < 10 ? 'Inaccuracy' : loss < 20 ? 'Mistake' : 'Blunder';
+    const missed = !same && loss >= 10 && sign * before.cp >= 200 && sign * after.cp > -100 && sign * after.cp < 150;
+    const line = [...fenGame.history(), move.san].join(' ') + ' ';
+    const book = loss < 10 && BOOK.some(l => l.startsWith(line));
+    const brilliant = !book && loss < 2 && sign * after.cp >= -50 && sign * before.cp < 700 && sacrifice(fenGame, move);
+    const previous = fenGame.history({ verbose: true }).pop();
+    const great = !book && !brilliant && same && before.second !== undefined && !(previous && previous.captured && previous.to === move.to) && chance(before.cp) - chance(before.second) >= 15;
+    const cap = v => Math.max(-1000, Math.min(1000, v));
+    const pawns = sign * (cap(before.cp) - cap(after.cp)) / 100;
+    const lostMate = !same && before.mate * sign > 0 && !(after.mate * sign > 0 || move.san.includes('#'));
+    const givesMate = !same && after.mate * sign < 0 && !(before.mate * sign < 0);
+    const label = book ? 'Book' : brilliant ? 'Brilliant' : great ? 'Great' : same ? 'Best move' : givesMate ? 'Blunder' : lostMate ? (sign * after.cp > 500 ? 'Miss' : 'Blunder') : missed ? 'Miss' : pawns < .15 ? 'Excellent' : pawns < .5 ? 'Good move' : pawns <= 1 ? 'Inaccuracy' : pawns <= 2.5 ? 'Mistake' : 'Blunder';
+    const accuracy = same || book || brilliant ? 100 : Math.max(0, Math.min(100, 103.17 * Math.exp(-.0435 * Math.max(0, loss)) - 3.17));
     const why = [];
-    if (same || loss < 5) {
+    if (book) why.push('A known opening move.');
+    else if (brilliant) why.push('A sacrifice that works. The material comes back as attack or position.');
+    else if (great) why.push('It was clearly the only strong move here.');
+    else if (same || /Excellent|Good/.test(label)) {
       if (move.san.includes('#')) why.push('It is checkmate.');
       else if (move.captured) why.push(`It wins or trades a ${names[move.captured]}.`);
       else if (move.san.startsWith('O-O')) why.push('Castling makes the king safer.');
@@ -81,43 +134,88 @@
     } else {
       fenGame.move(move.san);
       const r = after.best && fenGame.move({ from: after.best.slice(0, 2), to: after.best.slice(2, 4), promotion: after.best[4] });
-      if (after.mate && after.mate * sign < 0) why.push('It lets the opponent force mate.');
-      else if (r?.captured) why.push(`It allows ${r.san}, taking the ${names[r.captured]} on ${r.to}.`);
-      else if (r) why.push(`The opponent gets a strong reply: ${r.san}.`);
+      if (lostMate) why.push('There was a forced checkmate here, and this misses it.');
+      if (givesMate) why.push('This allows a forced checkmate.');
+      else if (r) {
+        const defended = fenGame.moves({ verbose: true }).some(y => y.to === r.to);
+        const f = fenGame.fen().split(' '); f[1] = r.color; f[3] = '-';
+        const hits = new Chess(f.join(' ')).moves({ square: r.to, verbose: true }).filter(x => x.captured && x.captured !== 'p' && worth[x.captured] > worth[r.piece]).length + (r.san.includes('+') ? 1 : 0);
+        if (r.captured && !defended) why.push(`This hangs a ${names[r.captured]} on ${r.to}: ${r.san} takes it for free.`);
+        else if (hits >= 2) why.push(`This allows a fork: ${r.san} attacks two targets at once.`);
+        else if (r.captured) why.push(`This allows ${r.san}, taking the ${names[r.captured]} on ${r.to}.`);
+        else why.push(`This gives the opponent a strong reply: ${r.san}.`);
+      }
       if (r) fenGame.undo();
       fenGame.undo();
-      if (best) why.push(before.mate * sign > 0 ? `${best.san} started a forced mate.` : best.captured ? `${best.san} was better, taking a ${names[best.captured]}.` : `${best.san} was better.`);
+      if (best) why.push(`${best.san} was better.`);
     }
-    return { label, text: `${move.san}: ${label}. ${why.join(' ')}`, arrow: same ? null : before.best };
+    return { label, accuracy, text: `${move.san}: ${label}. ${why.join(' ')}`, arrow: same || book || brilliant ? null : before.best };
   }
 
-  function draw(c, arrow) {
+  function draw(c, arrow, last, label) {
+    const arrows = [last && label && [last.from + last.to, KIND[label][1]], arrow && [arrow, '#3cc46b']].filter(Boolean);
     const b = view.querySelector('#rvb');
     b.innerHTML = '';
     const grid = c.board();
     for (let i = 0; i < 64; i++) {
       const n = flipped ? 63 - i : i, r = n >> 3, f = n % 8, s = 'abcdefgh'[f] + (8 - r), p = grid[r][f], e = document.createElement('button');
-      e.className = 'sq' + ((r + f) % 2 ? ' d' : '') + (s === picked ? ' sel' : '');
+      e.className = 'sq' + ((r + f) % 2 ? ' d' : '') + (s === picked ? ' sel' : '') + (last && (s === last.from || s === last.to) ? ' last' : '');
+      e.dataset.s = s; e.dataset.f = s[0]; e.dataset.r = s[1];
       if (p) e.innerHTML = `<span class="pc ${p.color}${p.type}">${G[p.type]}\uFE0E</span>`;
+      if (label && s === last.to) e.insertAdjacentHTML('beforeend', `<span class="badge" style="background:${KIND[label][1]}">${KIND[label][0]}</span>`);
       e.onclick = () => tap(s);
       b.appendChild(e);
     }
-    if (arrow) {
+    if (arrows.length) {
       const xy = s => { const x = 'abcdefgh'.indexOf(s[0]), y = 8 - s[1]; return flipped ? [7.5 - x, 7.5 - y] : [x + .5, y + .5]; };
-      const [a, z] = [xy(arrow.slice(0, 2)), xy(arrow.slice(2, 4))];
-      b.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 8 8"><defs><marker id="tip" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="3" markerHeight="3" orient="auto"><path d="M0 0L10 5L0 10z" fill="#3cc46b"/></marker></defs><line x1="${a[0]}" y1="${a[1]}" x2="${z[0]}" y2="${z[1]}" stroke="#3cc46b" stroke-width=".17" opacity=".85" marker-end="url(#tip)"/></svg>`);
+      b.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 8 8">' + arrows.map(([m, colour]) => {
+        const [x1, y1] = xy(m.slice(0, 2)), [x2, y2] = xy(m.slice(2, 4)), len = Math.hypot(x2 - x1, y2 - y1);
+        return `<path transform="translate(${x1} ${y1}) rotate(${Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI})" d="M.2 -.08H${len - .35}V-.22L${len} 0L${len - .35} .22V.08H.2Z" fill="${colour}" opacity=".75"/>`;
+      }).join('') + '</svg>');
     }
   }
   const text = t => view.querySelector('#rvt').textContent = t;
 
+  function gauge(cp) {
+    const e = view.querySelector('#rve');
+    e.classList.toggle('flip', flipped);
+    e.firstChild.style.height = percent(cp) + '%';
+  }
   function step(n) {
+    playing++;
     at = Math.max(0, Math.min(moves.length, n)); trying = false; picked = null;
-    view.querySelector('#rvh').textContent = `Review: move ${at} of ${moves.length}`;
-    const v = at && seen[at - 1];
-    draw(position(at), v && v.arrow);
-    text(v ? v.text : 'Press Next to go through the game.');
+    const v = at && seen[at - 1], m = at && moves[at - 1];
+    view.querySelector('#rvh').textContent = `Game review: move ${at} of ${moves.length}`;
+    draw(position(at), v && v.arrow, m, v && v.label);
+    gauge(evals[at].cp);
+    text(v ? v.text : 'Press Next or use your arrow keys.');
+    view.querySelectorAll('#rvn button').forEach((b, i) => { b.classList.toggle('on', i === at - 1); if (i === at - 1) b.scrollIntoView({ block: 'nearest' }); });
+    const x = view.querySelector('#rvx'), px = at / moves.length * 300;
+    x.setAttribute('x1', px); x.setAttribute('x2', px);
     if (v) say(v.text);
   }
+  function summary() {
+    const side = view.querySelector('#rvs'), me = imported ? 'w' : human, them = me === 'w' ? 'b' : 'w';
+    const of = c => seen.filter((v, i) => moves[i].color === c);
+    const acc = c => { const l = of(c); return l.length ? (l.reduce((t, v) => t + v.accuracy, 0) / l.length).toFixed(1) : '-'; };
+    const points = evals.map((e, i) => `${i / moves.length * 300},${70 - percent(e.cp) * .7}`).join(' ');
+    side.innerHTML = `<svg id="rvg" viewBox="0 0 300 70" preserveAspectRatio="none" aria-label="Who was ahead"><polygon points="0,70 ${points} 300,70" fill="#f4f1ea"/><line id="rvx" y1="0" y2="70" stroke="#4fe3d0" stroke-width="2"/></svg><div id="rvn"></div><table><tr><th></th><th>${imported ? 'White' : 'You'}</th><th>${imported ? 'Black' : 'Robot'}</th></tr><tr><th>Accuracy</th><th>${acc(me)}</th><th>${acc(them)}</th></tr>` +
+      Object.entries(KIND).map(([k, [icon, colour]]) => `<tr><td style="text-align:left;color:${colour}">${icon} ${k}</td><td>${of(me).filter(v => v.label === k).length}</td><td>${of(them).filter(v => v.label === k).length}</td></tr>`).join('') +
+      `</table>`;
+    side.querySelector('#rvg').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); step(Math.round((e.clientX - r.left) / r.width * moves.length)); };
+    const list = side.querySelector('#rvn');
+    moves.forEach((m, i) => {
+      if (i % 2 === 0) list.append(Object.assign(document.createElement('span'), { textContent: i / 2 + 1 + '.' }));
+      const b = button('', () => step(i + 1));
+      b.className = '';
+      b.innerHTML = `<span style="color:${KIND[seen[i].label][1]}">${KIND[seen[i].label][0]}</span> ${m.san}`;
+      list.append(b);
+    });
+  }
+  addEventListener('keydown', e => {
+    if (view.hidden || !seen.length) return;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); step(at + (e.key === 'ArrowLeft' ? -1 : 1)); }
+  });
   async function tap(s) {
     if (!trying) return;
     const c = position(at - 1), p = c.get(s);
@@ -130,15 +228,43 @@
     const before = await look(list, position(at - 1)), after = await look([...list, uci(move)], c);
     if (id !== run) return;
     const v = judge(position(at - 1), move, before, after);
-    draw(c, v.arrow); text(v.text + ' Press Undo to go back.'); say(v.text);
+    draw(c, v.arrow, move, v.label); gauge(after.cp); text(v.text + ' Press Back to the game move to return.'); say(v.text);
   }
 
-  async function start() {
-    if (!result() || !ready) return warn('Finish the game first.');
-    moves = game.history({ verbose: true });
+  const depth = document.createElement('select');
+  depth.innerHTML = '<option value="12">Fast (depth 12)</option><option value="15" selected>Standard (depth 15)</option><option value="18">Deep (depth 18)</option>';
+  const box = document.createElement('textarea');
+  box.id = 'rvp'; box.placeholder = 'Paste a PGN here to analyze any game';
+  const analyze = button('Analyze game', () => {
+    if (!result() && game.history().length) return warn('Finish your game before analyzing.');
+    const c = new Chess(), pgn = box.value.replace(/\{[^}]*\}|\$\d+/g, '').trim();
+    if (!pgn || /\[FEN /.test(pgn) || !c.load_pgn(pgn, { sloppy: true })) return warn('I could not read that PGN.');
+    start(c.history({ verbose: true }));
+  });
+  bar.after(box, depth, analyze);
+
+  async function follow() {
+    const v = at && evals[at], id = ++playing;
+    if (!v || !v.pv) return;
+    const c = position(at);
+    for (const m of v.pv.slice(0, 6)) {
+      const played = c.move({ from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4] });
+      if (!played) break;
+      draw(c, null, played);
+      text('Follow-up: ' + c.history().slice(at).join(' '));
+      await new Promise(r => setTimeout(r, 1100));
+      if (id !== playing || view.hidden) return;
+    }
+  }
+
+  async function start(pasted) {
+    if (!ready) return warn('Wait for the engine to finish loading.');
+    if (!pasted && !result()) return warn('Finish the game first.');
+    imported = !!pasted;
+    moves = pasted || game.history({ verbose: true });
     if (!moves.length) return warn('There are no moves to review.');
     const id = ++run;
-    view.hidden = false; seen = [];
+    view.hidden = false; seen = []; view.querySelector('#rvs').innerHTML = ''; gauge(0);
     const controls = view.querySelector('#rvc');
     controls.innerHTML = '';
     controls.append(button('Close', () => { run++; view.hidden = true; window.hush?.(); }));
@@ -152,12 +278,12 @@
     }
     seen = moves.map((m, i) => judge(position(i), m, results[i], results[i + 1]));
     controls.prepend(button('◀ Back', () => step(at - 1)), button('Next ▶', () => step(at + 1)),
-      button('Next mistake', () => { const i = seen.findIndex((v, i) => i >= at && moves[i].color === human && /Inacc|Mist|Blun/.test(v.label)); i < 0 ? text('No more mistakes of yours.') : step(i + 1); }),
+      button('Next mistake', () => { const i = seen.findIndex((v, i) => i >= at && (imported || moves[i].color === human) && /Inacc|Mist|Miss|Blun/.test(v.label)); i < 0 ? text('No more mistakes of yours.') : step(i + 1); }),
       button('Try a better move', () => { if (!at) return; trying = true; picked = null; draw(position(at - 1)); text('Your turn: click a piece, then a square.'); }),
-      button('Undo', () => step(at)));
+      button('Back to the game move', () => step(at)), button('Show follow-up', follow));
+    evals = results;
+    summary();
     step(0);
-    const mine = seen.filter((v, i) => moves[i].color === human), n = label => mine.filter(v => v.label === label).length;
-    text(`Your game: ${n('Best move')} best, ${n('Good move')} good, ${n('Inaccuracy')} inaccurate, ${n('Mistake')} mistakes, ${n('Blunder')} blunders.`);
   }
 
   const banner = document.querySelector('#over div');
