@@ -169,8 +169,8 @@
     if (arrows.length) {
       const xy = s => { const x = 'abcdefgh'.indexOf(s[0]), y = 8 - s[1]; return flipped ? [7.5 - x, 7.5 - y] : [x + .5, y + .5]; };
       b.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 8 8">' + arrows.map(([m, colour]) => {
-        const [x1, y1] = xy(m.slice(0, 2)), [x2, y2] = xy(m.slice(2, 4)), len = Math.hypot(x2 - x1, y2 - y1);
-        return `<path transform="translate(${x1} ${y1}) rotate(${Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI})" d="M.2 -.08H${len - .35}V-.22L${len} 0L${len - .35} .22V.08H.2Z" fill="${colour}" opacity=".75"/>`;
+        const [x1, y1] = xy(m.slice(0, 2)), [x2, y2] = xy(m.slice(2, 4));
+        return arrowSvg(x1, y1, x2, y2, colour);
       }).join('') + '</svg>');
     }
   }
@@ -326,6 +326,39 @@
   try { if (!localStorage.getItem('chess-robot-reset-1')) { localStorage.setItem('chess-robot-reset-1', '1'); zero(); } } catch (e) {}
   render();
 
+  // Rewind: look at earlier moves without taking anything back
+  let back = null, known = game.history().length;
+  const nav = document.createElement('div'); nav.className = 'row';
+  const go = n => {
+    const total = game.history().length;
+    back = n >= total ? null : Math.max(0, n);
+    sel = null; $('warn').textContent = ''; render();
+  };
+  const here = () => back === null ? game.history().length : back;
+  nav.append(button('⏮', () => go(0)), button('◀', () => go(here() - 1)), button('▶', () => go(here() + 1)), button('⏭', () => go(Infinity)));
+  ['First move', 'Back one move', 'Forward one move', 'Latest move'].forEach((t, i) => { nav.children[i].title = t; nav.children[i].setAttribute('aria-label', t); });
+  const liveRender = render;
+  render = () => {
+    const history = game.history({ verbose: true });
+    if (history.length !== known) { known = history.length; back = null; } // a new move returns to the game
+    liveRender();
+    if (back === null) return;
+    const c = new Chess(), last = history[back - 1];
+    history.slice(0, back).forEach(m => c.move(m.san));
+    const squares = $('board').children;
+    c.board().flat().forEach((p, i) => {
+      const e = squares[flipped ? 63 - i : i], s = e.dataset.s;
+      e.className = 'sq' + ((Math.floor(i / 8) + i) % 2 ? ' d' : '') + (last && (s === last.from || s === last.to) ? ' last' : '');
+      e.innerHTML = p ? `<span class="pc ${p.color}${p.type}">${G[p.type]}\uFE0E</span>` : '';
+    });
+  };
+  const livePress = press;
+  press = s => back === null ? livePress(s) : warn('You are looking at an earlier move. Press ⏭ to carry on playing.');
+  addEventListener('keydown', e => {
+    if (!view.hidden || /SELECT|TEXTAREA|INPUT/.test(e.target.tagName) || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    e.preventDefault(); go(here() + (e.key === 'ArrowLeft' ? -1 : 1));
+  });
+
   // Side panel: only the everyday controls stay visible (voice.js adds its note after this)
   css.textContent += `aside>*{order:0!important}
 aside button.c,#rvc button{padding:11px 14px;border-radius:12px;font-size:14px}
@@ -339,6 +372,6 @@ aside button.c,#rvc button{padding:11px 14px;border-radius:12px;font-size:14px}
   const label = id => $(id).closest('label'), scoreBox = [...document.querySelectorAll('aside>div')].find(d => d.textContent.includes('Draws'));
   const extras = [label('side'), label('time'), $('flip'), label('voice'), box, analyze, bar.lastElementChild, $('save').parentNode, scoreBox, $('graph'), $('pgn')];
   more.append(...extras.filter(Boolean));
-  const main = [$('face'), $('score'), $('say'), $('say').nextElementSibling, $('warn'), label('level'), $('new').parentNode, bar, $('draw').parentNode, $('clocks'), $('taken'), more];
+  const main = [$('face'), $('score'), $('say'), $('say').nextElementSibling, $('warn'), label('level'), $('new').parentNode, nav, bar, $('draw').parentNode, $('clocks'), $('taken'), more];
   document.querySelector('aside').append(...main);
 })();
