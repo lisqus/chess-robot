@@ -147,8 +147,7 @@ showEval = i => {
     layer.innerHTML = arrows.map(a => {
       const [x1, y1] = point(a.from), [x2, y2] = point(a.to);
       if (a.from === a.to) return `<circle cx="${x1}" cy="${y1}" r=".45" fill="none" stroke="${a.colour}" stroke-width=".08" opacity=".85"/>`;
-      const length = Math.hypot(x2 - x1, y2 - y1), angle = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI, end = length - .45;
-      return `<path transform="translate(${x1} ${y1}) rotate(${angle})" d="M.3 -.09H${end}V-.24L${length} 0L${end} .24V.09H.3Z" fill="${a.colour}" opacity=".8"/>`;
+      return arrowSvg(x1, y1, x2, y2, a.colour);
     }).join('');
   }
   const square = e => document.elementsFromPoint(e.clientX, e.clientY).find(x => x.dataset?.s)?.dataset.s;
@@ -177,3 +176,12 @@ showEval = i => {
     draw();
   };
 })();
+
+// One arrow, bent into an L for knight moves (long leg first). Also used by the review.
+function arrowSvg(x1, y1, x2, y2, colour) {
+  const points = [[x1, y1]];
+  if (Math.abs((x2 - x1) * (y2 - y1)) === 2) points.push(Math.abs(x2 - x1) === 2 ? [x2, y1] : [x1, y2]);
+  const [px, py] = points[points.length - 1], length = Math.hypot(x2 - px, y2 - py), ux = (x2 - px) / length, uy = (y2 - py) / length;
+  const bx = x2 - ux * .42, by = y2 - uy * .42;
+  return `<g opacity=".8"><polyline points="${[...points, [bx, by]].join(' ')}" fill="none" stroke="${colour}" stroke-width=".18"/><polygon points="${x2},${y2} ${bx - uy * .26},${by + ux * .26} ${bx + uy * .26},${by - ux * .26}" fill="${colour}"/></g>`;
+}
