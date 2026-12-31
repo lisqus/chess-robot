@@ -66,7 +66,7 @@
       onInfo(i);
       start = start || Date.now();
       if (i.pv[0] !== move) { move = i.pv[0]; since = i.depth; }
-      else if (!stopped && id === gen && i.depth - since >= 8 && Date.now() - start >= 6000) { stopped = true; engine.postMessage('stop'); }
+      else if (!stopped && id === gen && i.depth - since >= 8 && Date.now() - start >= 8000) { stopped = true; engine.postMessage('stop'); }
     });
   };
 })();
@@ -175,18 +175,5 @@ showEval = i => {
     arrowRender();
     if (game.history().length !== moves) { moves = game.history().length; arrows = []; }
     draw();
-  };
-
-  // "Get a hint" now shows a green arrow too
-  const oldHint = $('hint').onclick;
-  $('hint').onclick = async () => {
-    const before = game.fen();
-    let best;
-    const current = search;
-    search = (...args) => current(...args).then(r => (best = r?.best, r));
-    const running = oldHint();
-    search = current;
-    await running;
-    if (best && game.fen() === before) { arrows = [{ from: best.slice(0, 2), to: best.slice(2, 4), colour: '#3cc46b' }]; draw(); }
   };
 })();
