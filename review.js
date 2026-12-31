@@ -370,8 +370,12 @@ aside button.c,#rvc button{padding:11px 14px;border-radius:12px;font-size:14px}
   more.id = 'more';
   more.innerHTML = '<summary>More options</summary>';
   const label = id => $(id).closest('label'), scoreBox = [...document.querySelectorAll('aside>div')].find(d => d.textContent.includes('Draws'));
-  const extras = [label('side'), label('time'), $('flip'), label('voice'), box, analyze, bar.lastElementChild, $('save').parentNode, scoreBox, $('graph'), $('pgn')];
-  more.append(...extras.filter(Boolean));
+  // Only side, clock and the moves are shown. The rest stays on the page, hidden, because other code uses it.
+  const unwanted = [$('flip'), label('voice'), box, analyze, bar.lastElementChild, scoreBox, $('graph')];
+  unwanted.forEach(e => e && e.style.setProperty('display', 'none', 'important'));
+  $('voice').checked = true; // the voice is always on
+  css.textContent += 'label:has(#voice)+small{display:none!important}';
+  more.append(label('side'), label('time'), $('pgn'), $('save').parentNode);
   const main = [$('face'), $('score'), $('say'), $('say').nextElementSibling, $('warn'), label('level'), $('new').parentNode, nav, bar, $('draw').parentNode, $('clocks'), $('taken'), more];
   document.querySelector('aside').append(...main);
 })();
