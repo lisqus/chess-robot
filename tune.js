@@ -19,16 +19,16 @@
       window.showCaption?.(line);
       return line;
     }
-    if (t === 'Good luck.') return one(["Sit down. This won't take long.", "Begin. Try not to disappoint me.", "Your move. Make it count."]);
+    if (t === 'Good luck.') return one(["Alright, sit down. This won't take long.", "Okay, let's see what you've got.", "Oh, you again? Fine, go ahead."]);
     if ((m = t.match(/^(Blunder|Inaccurate)\. (?:I preferred )?(.+?)(?: was much stronger)?\.$/))) {
       const better = m[2].includes('#') ? '' : ` ${m[2]} was there.`;
-      return m[1] === 'Blunder' ? one([`Terrible.${better}`, `That was careless.${better}`, `You just threw that away.${better}`])
-        : one([`Weak.${better}`, `Sloppy.${better}`, `Is that your best?${better}`]);
+      return m[1] === 'Blunder' ? one([`Oh no. What was that?${better}`, `Wait, seriously? You're just giving it away?${better}`, `Yikes. I'd take that one back if I were you.${better}`])
+        : one([`Hmm, not your finest.${better}`, `Eh, that's a bit sloppy.${better}`, `Really? That's the one you picked?${better}`]);
     }
-    if (t === 'Solid move.') return some(1, ["Yawn.", "My toaster plays better.", "Adequate.", "Acceptable. It won't save you.", "Fine. I expected it.", "You're only delaying this."]);
-    if (t === 'Check!') return game.turn() === human ? one(["Check. Run.", "Check. Your king is exposed.", "Check. Hide while you can."]) : one(["A check. Is that all?", "That changes nothing."]);
-    if (t === 'Checkmate. You win!') return one(["You won. Enjoy it. It won't happen twice.", "Well played. I want a rematch."]);
-    if (t === 'Checkmate. I win.') return one(["Checkmate. As expected.", "Checkmate. You never had a chance."]);
+    if (t === 'Solid move.') return some(.5, ["Okay, not bad, I guess.", "Fine, that was decent.", "Alright, you're actually awake.", "Huh. Somebody's been practising."]);
+    if (t === 'Check!') return game.turn() === human ? one(["Check! Go on, run.", "That's check. Your king looks nervous.", "Check. Where are you going to hide now?"]) : one(["Oh, a check. Cute.", "Okay, okay, I see you. Still not worried."]);
+    if (t === 'Checkmate. You win!') return one(["Okay, wow, you got me. Rematch, right now.", "Alright, that was actually good. Don't get used to it."]);
+    if (t === 'Checkmate. I win.') return one(["And that's checkmate. Good game, well, for me.", "Checkmate! Don't look so surprised."]);
     if (/I will win|keep fighting/.test(t)) {
       if (n - lastTaunt < 4) return '';
       lastTaunt = n; return one(["This game is over. You just don't know it.", "You're being crushed.", "Keep playing. It changes nothing."]);
@@ -188,10 +188,16 @@ function arrowSvg(x1, y1, x2, y2, colour) {
 
 // Extra trash talk: after the robot's moves, and when you take too long
 (() => {
-  const after = ['Your turn. Impress me.', 'I saw that coming five moves ago.', 'Did you even have a plan?', 'Take notes.', 'This is too easy.',
-    'I am not even warmed up.', 'Your pieces look nervous.', 'Go on. Blunder. I will wait.', 'That is how it is done.', 'Still hoping? Cute.', 'I could beat you blindfolded.', 'Is that your plan? Really?', 'Your king should be worried.', 'I have seen better moves from a random number generator.',
-    'Tick tock. You are losing.', 'Every move makes my job easier.', 'Were you even trying?', 'I am barely using my processor.', 'You walked right into it.', 'Keep going. I enjoy this.'];
-  const slow = ['Any day now.', 'Thinking will not save you.', 'I have aged three software versions.', 'Did your brain disconnect?', 'The pieces are falling asleep.', 'Resigning is faster.', 'Should I play your side too?', 'Hello? Anyone there?', 'Staring at it will not fix it.', 'My battery is ageing.', 'The answer is that you are losing.', 'Pick a piece. Any piece.'];
+  const yours = ["Ooh, bold choice.", "Interesting. Wrong, but interesting.", "Hmm, okay, I see what you're doing.", "Are you sure about that? Too late now.", "That's it? That's the move?",
+    "Alright, not what I expected.", "You took your time for that one?", "Cute. Let me think.", "Oh, we're doing this now?", "I've got a feeling about that one, and it's not good for you."];
+  const after = ["Your pieces look a bit lonely over there.", "I'm just warming up, by the way.", "Think carefully. Or don't, that works for me too.", "This is the fun part, for me anyway.", "Go ahead, I'll pretend I'm not watching.",
+    "Tell me you saw that. Please.", "You're doing great. I'm lying.", "I could do this all day.", "Alright, your turn.", "Go on, impress me.", "I like this. I like this a lot.", "Hmm, let's see you get out of that one.", "Take your time, I'm comfy.",
+    "You didn't see that coming, did you?", "Honestly, I've had tougher games.", "So, what's the plan? Is there a plan?", "No pressure. Okay, maybe a little.", "I'd be worried if I were you."];
+  const took = ["I'll just take that. Thanks.", "Oh, did you need that?", "Mine now. Sorry, not sorry.", "Yeah, that was never going to survive."];
+  const checked = ["Check! Wake up over there.", "That's check. Your move, if you can find one.", "Check. Feeling the heat yet?"];
+  const castled = ["Just tucking my king in. Safety first.", "Castled. Good luck getting to me now."];
+  const slow = ["Uh, are you still there?", "Any day now, seriously.", "I could've made a sandwich by now.", "Staring at it won't fix it, you know.",
+    "Just pick one. They're all bad anyway.", "Did you fall asleep on me?", "Come on, I'm growing old over here.", "Okay, now you're just stalling."];
   // Your own recordings: taunt1.m4a, taunt2.m4a ... (or .mp3), up to 20
   const clips = [];
   (async () => {
@@ -218,15 +224,21 @@ function arrowSvg(x1, y1, x2, y2, colour) {
     const l = list.filter(x => x !== last); say(last = l[Math.random() * l.length | 0]); };
   const mine = () => !ended && !game.game_over() && game.turn() === human;
   new MutationObserver(() => spoke = Date.now()).observe($('say'), { childList: true });
-  const wait = () => { clearTimeout(idle); idle = setTimeout(() => { if (mine() && !document.hidden) { taunt(slow); wait(); } }, 10000); };
+  const wait = () => { clearTimeout(idle); idle = setTimeout(() => { if (mine() && !document.hidden) { taunt(slow); wait(); } }, 8000); };
   const talkingApply = apply;
   apply = mv => {
     const robot = game.turn() !== human, done = talkingApply(mv);
     if (done && robot) {
       const at = game.history().length;
-      setTimeout(() => { if (mine() && game.history().length === at && Date.now() - spoke > 1500) taunt(after); }, 1800);
+      setTimeout(() => { if (!mine() || game.history().length !== at || Date.now() - spoke <= 1500) return;
+        const m = game.history({ verbose: true }).pop();
+        if (m.captured) taunt(took); else if (game.in_check()) taunt(checked); else if (m.flags.includes('k') || m.flags.includes('q')) taunt(castled); else if (Math.random() < .7) taunt(after); }, 1800);
       wait();
-    } else if (done) clearTimeout(idle);
+    } else if (done) {
+      clearTimeout(idle);
+      const at = game.history().length;
+      setTimeout(() => { if (!ended && !game.game_over() && game.history().length === at && Date.now() - spoke > 1500 && Math.random() < .65) taunt(yours); }, 250);
+    }
     return done;
   };
 })();
