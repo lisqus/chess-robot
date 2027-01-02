@@ -1,8 +1,8 @@
 // Fixes (mate count, sounds, score, undo) and the game review. Loads after tune.js.
 (() => {
-  // Mate is only announced after the robot has moved, on the levels that really play it
+  // Mate announcements
   const talkRules = humanize;
-  humanize = t => /checkmate (you )?in \d+/i.test(t) && (game.turn() !== human || !['max', 'beast'].includes($('level').value)) ? '' : talkRules(t);
+  humanize = t => talkRules(t); // the robot's mate count is announced on every level
   let caption = '', count = 0;
   const show = window.showCaption;
   window.showCaption = t => { if (t) { caption = t; show?.(t); } };
@@ -203,9 +203,10 @@
       return l.length ? `<span>${name} <b>${Math.round(l.reduce((t, v) => t + v.accuracy, 0) / l.length)}%</b></span>` : '';
     }).join('');
     const points = evals.map((e, i) => `${i / moves.length * 300},${70 - percent(e.cp) * .7}`).join(' ');
-    side.innerHTML = `<div class="acc">${[me, them].map(c => `<div><b>${acc(c)}</b>${imported ? (c === 'w' ? 'White' : 'Black') : c === me ? 'Your' : 'Robot'} accuracy</div>`).join('')}</div><div class="phases">${phases}</div><svg id="rvg" viewBox="0 0 300 70" preserveAspectRatio="none" aria-label="Who was ahead"><polygon points="0,70 ${points} 300,70" fill="#f4f1ea"/><line id="rvx" y1="0" y2="70" stroke="#4fe3d0" stroke-width="2"/></svg><div id="rvn"></div><details><summary>All move ratings</summary><table><tr><th></th><th>${imported ? 'White' : 'You'}</th><th>${imported ? 'Black' : 'Robot'}</th></tr><tr><th>Accuracy</th><th>${acc(me)}</th><th>${acc(them)}</th></tr>` +
+    side.innerHTML = `<div class="acc">${[me, them].map(c => `<div><b>${acc(c)}</b>${imported ? (c === 'w' ? 'White' : 'Black') : c === me ? 'Your' : 'Robot'} accuracy</div>`).join('')}</div><div class="phases">${phases}</div><svg id="rvg" viewBox="0 0 300 70" preserveAspectRatio="none" aria-label="Who was ahead"><polygon points="0,70 ${points} 300,70" fill="#f4f1ea"/><line id="rvx" y1="0" y2="70" stroke="#4fe3d0" stroke-width="2"/></svg><div id="rvn"></div><details open><summary>All move ratings</summary><table><tr><th></th><th>${imported ? 'White' : 'You'}</th><th>${imported ? 'Black' : 'Robot'}</th></tr><tr><th>Accuracy</th><th>${acc(me)}</th><th>${acc(them)}</th></tr>` +
       Object.entries(KIND).map(([k, [icon, colour]]) => `<tr><td style="text-align:left;color:${colour}">${icon} ${k}</td><td>${of(me).filter(v => v.label === k).length}</td><td>${of(them).filter(v => v.label === k).length}</td></tr>`).join('') +
       `</table></details>`;
+    side.querySelector('.phases').after(side.querySelector('details')); // counts sit right under accuracy
     side.querySelector('#rvg').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); step(Math.round((e.clientX - r.left) / r.width * moves.length)); };
     const list = side.querySelector('#rvn');
     moves.forEach((m, i) => {
