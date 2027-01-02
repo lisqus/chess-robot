@@ -85,7 +85,7 @@ async function turn(){
   let best=a.best;
   if(strong){
    if(!mating){
-    let ms=lv==='beast'?15000:3000;
+    let ms=lv==='beast'?15000:5000;
     if(+$('time').value)ms=Math.max(500,Math.min(ms,clock[game.turn()]*50));
     /* BEAST moves early once its choice has held for 8 depths (after at least 8 s).
        While it keeps changing its mind, it can use the full 15 s. */
@@ -93,7 +93,7 @@ async function turn(){
     if(game.moves().length>1)best=(await search(id,{},'go movetime '+ms,i=>{
      status(`${lv==='beast'?'BEAST mode':'Deep search'}, depth ${i.depth}…`,true);
      if(i.pv[0]!==pick){pick=i.pv[0];since=i.depth}
-     else if(lv==='beast'&&!stopped&&i.depth-since>=8&&Date.now()-start>=8000){stopped=true;engine.postMessage('stop')}
+     else if(lv==='beast'&&!stopped&&i.depth-since>=8&&Date.now()-start>=15000){stopped=true;engine.postMessage('stop')}
     }))?.best;
    }
   }else{
