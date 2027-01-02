@@ -127,3 +127,16 @@ html #rvg{border-radius:8px}
 
 /* which engine is running */
 html body #face[data-engine]::after{content:attr(data-engine);margin-left:auto;flex:none;font:600 11px Inter,sans-serif;color:#93a4b8}
+
+/* robot face and finishing touches */
+html body #face{flex-direction:column;justify-content:center;gap:6px;padding:16px 12px 10px;text-align:center;border:1px solid #2b5c57;background:radial-gradient(ellipse at 50% 0,#12342f,#0a0f14 75%)}
+html body #eyes{display:flex;gap:34px;justify-content:center;font-size:0;letter-spacing:0;height:22px;align-items:center}
+html body #eyes::before,html body #eyes::after{content:"";width:34px;height:18px;border-radius:12px;background:#6ffff0;box-shadow:0 0 8px #6ffff0,0 0 22px #4fe3d0}
+html body .busy #eyes::before,html body .busy #eyes::after{height:8px}
+html body #face[data-engine]::after{margin:0}
+html body aside{border-radius:18px;gap:12px}
+html body #score{align-self:center;border:1px solid #262f3b}
+html body button.c,html body select{border-radius:10px;transition:background .15s,border-color .15s}
+html body button.c:not(#new):not(.main):hover:not(:disabled){background:#2d3a4c}
+html body #say{background:#1f2a37;border-left:3px solid #4fe3d0;border-radius:10px}
+@media(max-width:820px){html body #face{padding:10px;gap:4px}html body #eyes{height:16px}html body #eyes::before,html body #eyes::after{width:26px;height:13px}}
