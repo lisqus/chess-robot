@@ -29,7 +29,7 @@ function boot(backup){
  engine.onerror=e=>{e.preventDefault();if(!ready)fail(e.message||'file blocked')};
  engine.onmessage=e=>{
   const l=String(e.data);
-  if(l==='uciok'){engine.postMessage('setoption name Hash value 128');engine.postMessage('isready')}
+  if(l==='uciok'){engine.postMessage('setoption name Hash value '+(/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||navigator.maxTouchPoints>1?16:128));engine.postMessage('isready')}
   else if(l==='readyok'&&!ready){clearTimeout(timer);ready=true;$('warn').textContent='';status('Ready.');turn()}
   else onLine(l);
  };
@@ -61,6 +61,35 @@ function showEval(i){
  $('score').textContent=mate?`Mate in ${Math.abs(i.v)} for ${c>0?'White':'Black'}`:`${c>0?'White +':c<0?'Black +':'Even '}${(Math.abs(c)/100).toFixed(2)}`;
 }
 function san(uci){const c=new Chess(game.fen()),m=c.move({from:uci.slice(0,2),to:uci.slice(2,4),promotion:uci[4]});return m?m.san:uci}
+
+/* Easier levels play like a person: look a limited way ahead, consider several
+   sensible moves, and pick among them. Weaker levels stray further from the best one,
+   but never past a limit, so there are no random giveaways.
+   [rating, depth, how much it wanders, worst allowed drop in winning chances (%)] */
+const HUMAN=[[250,3,14,32],[400,3,12,28],[600,4,10,24],[800,4,8,19],[1000,5,6.5,16],[1200,6,5.5,13],[1400,7,4.5,11],[1600,8,3.5,9],[1800,9,3,7],[2000,10,2.2,6],[2200,11,1.6,4.5],[2500,13,1,3]];
+function humanMove(id,rating){
+ const [,depth,wander,limit]=HUMAN.find(h=>h[0]>=rating)||HUMAN[HUMAN.length-1];
+ const moves=game.history({verbose:true}).map(m=>m.from+m.to+(m.promotion||'')).join(' ');
+ const chance=(type,v)=>type==='mate'?(v>0?100:0):100/(1+Math.exp(-.00368*v));
+ return queue=queue.then(()=>new Promise(done=>{
+  if(id!==gen)return done(null);
+  const lines={};searching=true;
+  onLine=l=>{
+   const m=l.match(/multipv (\d+) .*?score (cp|mate) (-?\d+).*? pv (\S+)/);
+   if(m&&!/bound/.test(l))lines[m[1]]={move:m[4],win:chance(m[2],+m[3])};
+   if(!l.startsWith('bestmove'))return;
+   searching=false;engine.postMessage('setoption name MultiPV value 1');
+   const all=Object.values(lines).sort((a,b)=>b.win-a.win);
+   if(!all.length)return done(l.split(' ')[1]);
+   const ok=all.filter(c=>all[0].win-c.win<=limit).map(c=>({...c,w:Math.exp((c.win-all[0].win)/wander)}));
+   let r=Math.random()*ok.reduce((t,c)=>t+c.w,0);
+   done((ok.find(c=>(r-=c.w)<=0)||ok[0]).move);
+  };
+  ['UCI_LimitStrength value false','Skill Level value 20','MultiPV value 8'].forEach(o=>engine.postMessage('setoption name '+o));
+  engine.postMessage('position startpos'+(moves?' moves '+moves:''));
+  engine.postMessage('go depth '+depth+' movetime 3000');
+ }));
+}
 
 /* Turn flow: full-strength analysis first, then the AI picks its move */
 async function turn(){
@@ -97,11 +126,7 @@ async function turn(){
     }))?.best;
    }
   }else{
-   const [skill,depth,random,elo]=LEVELS[lv]||LEVELS[1200];
-   const opts={'Skill Level':skill,'UCI_LimitStrength':!!elo};
-   if(elo)opts.UCI_Elo=elo;
-   best=(await search(id,opts,'go depth '+depth))?.best;
-   if(Math.random()<random){const m=game.moves({verbose:true}),r=m[Math.random()*m.length|0];best=r.from+r.to+(r.promotion?'q':'')}
+   best=await humanMove(id,+lv||1200);
   }
   if(!strong){ /* pause like a person: quick when forced, sometimes a longer think */
    status('Hmm…',true);
