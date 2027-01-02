@@ -341,11 +341,23 @@
   const here = () => back === null ? game.history().length : back;
   nav.append(button('⏮', () => go(0)), button('◀', () => go(here() - 1)), button('▶', () => go(here() + 1)), button('⏭', () => go(Infinity)));
   ['First move', 'Back one move', 'Forward one move', 'Latest move'].forEach((t, i) => { nav.children[i].title = t; nav.children[i].setAttribute('aria-label', t); });
+  // Once you have moved, the game settings stay locked until it ends (mate, draw, resignation or time)
+  css.textContent += 'select:disabled,button.c:disabled{opacity:.4;cursor:not-allowed}#locked{font-size:12px;color:#93a4b8;margin:-4px 0 0}';
+  const note = document.createElement('p');
+  note.id = 'locked';
+  note.textContent = 'Locked during a game. Finish it, resign or agree a draw.';
+  $('level').closest('label').after(note);
+  function lock() {
+    const busy = !ended && !game.game_over() && game.history().length > (human === 'w' ? 0 : 1);
+    ['level', 'side', 'time', 'new'].forEach(id => $(id).disabled = busy);
+    note.hidden = !busy;
+  }
   const liveRender = render;
   render = () => {
     const history = game.history({ verbose: true });
     if (history.length !== known) { known = history.length; back = null; } // a new move returns to the game
     liveRender();
+    lock();
     if (back === null) return;
     const c = new Chess(), last = history[back - 1];
     history.slice(0, back).forEach(m => c.move(m.san));
@@ -382,9 +394,11 @@ aside button.c,#rvc button{padding:11px 14px;border-radius:12px;font-size:14px}
   // Only side, clock and the moves are shown. The rest stays on the page, hidden, because other code uses it.
   const unwanted = [$('flip'), label('voice'), box, analyze, bar.lastElementChild, scoreBox, $('graph')];
   unwanted.forEach(e => e && e.style.setProperty('display', 'none', 'important'));
-  $('voice').checked = true; // the voice is always on
+  // voice always on for computers, never on phones or tablets (subtitles still show)
+  $('voice').checked = !(/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || navigator.maxTouchPoints > 1);
   css.textContent += 'label:has(#voice)+small{display:none!important}#over{z-index:8}'; // the result box stays above the pieces
   more.append(label('side'), label('time'), $('pgn'), $('save').parentNode);
-  const main = [$('face'), $('score'), $('say'), $('say').nextElementSibling, $('warn'), label('level'), $('new').parentNode, nav, bar, $('draw').parentNode, $('clocks'), $('taken'), more];
+  const main = [$('face'), $('score'), $('say'), $('say').nextElementSibling, $('warn'), label('level'), note, $('new').parentNode, nav, bar, $('draw').parentNode, $('clocks'), $('taken'), more];
   document.querySelector('aside').append(...main);
+  lock();
 })();
