@@ -25,12 +25,12 @@ function boot(backup){
  try{
   engine=new Worker(backup?URL.createObjectURL(new Blob([`importScripts("${BACKUP}")`],{type:'text/javascript'})):'stockfish.js');
  }catch(e){return fail(e.message)}
- timer=setTimeout(()=>fail('it took too long'),60000);
+ timer=setTimeout(()=>fail('it took too long'),backup?60000:180000);
  engine.onerror=e=>{e.preventDefault();if(!ready)fail(e.message||'file blocked')};
  engine.onmessage=e=>{
   const l=String(e.data);
   if(l==='uciok'){engine.postMessage('setoption name Hash value '+(/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||navigator.maxTouchPoints>1?16:128));engine.postMessage('isready')}
-  else if(l==='readyok'&&!ready){clearTimeout(timer);ready=true;$('warn').textContent='';status('Ready.');turn()}
+  else if(l==='readyok'&&!ready){clearTimeout(timer);ready=true;$('face').dataset.engine=backup?'Backup engine':'Main engine';$('warn').textContent='';status('Ready.');turn()}
   else onLine(l);
  };
  engine.postMessage('uci');
