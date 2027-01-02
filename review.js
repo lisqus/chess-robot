@@ -198,8 +198,12 @@
     const side = view.querySelector('#rvs'), me = imported ? 'w' : human, them = me === 'w' ? 'b' : 'w';
     const of = c => seen.filter((v, i) => moves[i].color === c);
     const acc = c => { const l = of(c); return l.length ? (l.reduce((t, v) => t + v.accuracy, 0) / l.length).toFixed(1) : '-'; };
+    const phases = [['Opening', 0, 20], ['Middlegame', 20, 60], ['Endgame', 60, 1e4]].map(([name, from, to]) => {
+      const l = seen.filter((v, i) => i >= from && i < to && moves[i].color === me);
+      return l.length ? `<span>${name} <b>${Math.round(l.reduce((t, v) => t + v.accuracy, 0) / l.length)}%</b></span>` : '';
+    }).join('');
     const points = evals.map((e, i) => `${i / moves.length * 300},${70 - percent(e.cp) * .7}`).join(' ');
-    side.innerHTML = `<p style="margin:0;font-weight:600">Accuracy: ${imported ? 'White' : 'You'} ${acc(me)}, ${imported ? 'Black' : 'Robot'} ${acc(them)}</p><svg id="rvg" viewBox="0 0 300 70" preserveAspectRatio="none" aria-label="Who was ahead"><polygon points="0,70 ${points} 300,70" fill="#f4f1ea"/><line id="rvx" y1="0" y2="70" stroke="#4fe3d0" stroke-width="2"/></svg><div id="rvn"></div><details><summary>All move ratings</summary><table><tr><th></th><th>${imported ? 'White' : 'You'}</th><th>${imported ? 'Black' : 'Robot'}</th></tr><tr><th>Accuracy</th><th>${acc(me)}</th><th>${acc(them)}</th></tr>` +
+    side.innerHTML = `<div class="acc">${[me, them].map(c => `<div><b>${acc(c)}</b>${imported ? (c === 'w' ? 'White' : 'Black') : c === me ? 'Your' : 'Robot'} accuracy</div>`).join('')}</div><div class="phases">${phases}</div><svg id="rvg" viewBox="0 0 300 70" preserveAspectRatio="none" aria-label="Who was ahead"><polygon points="0,70 ${points} 300,70" fill="#f4f1ea"/><line id="rvx" y1="0" y2="70" stroke="#4fe3d0" stroke-width="2"/></svg><div id="rvn"></div><details><summary>All move ratings</summary><table><tr><th></th><th>${imported ? 'White' : 'You'}</th><th>${imported ? 'Black' : 'Robot'}</th></tr><tr><th>Accuracy</th><th>${acc(me)}</th><th>${acc(them)}</th></tr>` +
       Object.entries(KIND).map(([k, [icon, colour]]) => `<tr><td style="text-align:left;color:${colour}">${icon} ${k}</td><td>${of(me).filter(v => v.label === k).length}</td><td>${of(them).filter(v => v.label === k).length}</td></tr>`).join('') +
       `</table></details>`;
     side.querySelector('#rvg').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); step(Math.round((e.clientX - r.left) / r.width * moves.length)); };
@@ -270,8 +274,8 @@
     const e = view.querySelector('#rvt');
     if (i < 0) {
       const bad = keys().filter(k => BAD.test(seen[k].label)), worst = [...bad].sort((a, b) => seen[a].accuracy - seen[b].accuracy)[0];
-      e.innerHTML = worst === undefined ? '<b>Well played.</b><p>I found no clear mistakes. Press Next key moment to see the highlights.</p>'
-        : `<b>Let’s look at ${bad.length} moment${bad.length > 1 ? 's' : ''} to improve.</b><p>The biggest was move ${Math.floor(worst / 2) + 1}, ${moves[worst].san}.</p><p>💡 ${tip(seen[worst], worst)}</p><p>Press <b>Next key moment</b> to start.</p>`;
+      e.innerHTML = worst === undefined ? '<b>Well played.</b><p>I found no clear mistakes. Press Key moment to see the highlights.</p>'
+        : `<b>Let’s look at ${bad.length} moment${bad.length > 1 ? 's' : ''} to improve.</b><p>The biggest was move ${Math.floor(worst / 2) + 1}, ${moves[worst].san}.</p><p>💡 ${tip(seen[worst], worst)}</p><p>Press <b>Key moment</b> to start.</p>`;
       return;
     }
     const v = seen[i];
@@ -304,7 +308,7 @@
       if (id !== run) return;
     }
     seen = moves.map((m, i) => judge(position(i), m, results[i], results[i + 1]));
-    const next = button('Next key moment ▶', () => { const k = keys().find(i => i >= at); k === undefined ? (coach(-1), text('That was the last key moment. Good work going through them.')) : step(k + 1); });
+    const next = button('Key moment ▶', () => { const k = keys().find(i => i >= at); k === undefined ? (coach(-1), text('That was the last key moment. Good work going through them.')) : step(k + 1); });
     next.classList.add('main');
     const tryIt = button('Try again', () => { trying = true; picked = null; playing++; draw(position(at - 1)); text('Your turn. Click a piece, then a square.'); }); tryIt.id = 'try';
     const why = button('Show why', follow); why.id = 'why';
@@ -359,6 +363,11 @@
     e.preventDefault(); go(here() + (e.key === 'ArrowLeft' ? -1 : 1));
   });
 
+  // on phones the evaluation bar lies flat, so its width follows the height the game sets
+  const fill = $('fill'), flat = () => { if (fill.style.getPropertyValue('--w') !== fill.style.height) fill.style.setProperty('--w', fill.style.height || '50%'); };
+  new MutationObserver(flat).observe(fill, { attributes: true, attributeFilter: ['style'] });
+  flat();
+
   // Side panel: only the everyday controls stay visible (voice.js adds its note after this)
   css.textContent += `aside>*{order:0!important}
 aside button.c,#rvc button{padding:11px 14px;border-radius:12px;font-size:14px}
@@ -374,7 +383,7 @@ aside button.c,#rvc button{padding:11px 14px;border-radius:12px;font-size:14px}
   const unwanted = [$('flip'), label('voice'), box, analyze, bar.lastElementChild, scoreBox, $('graph')];
   unwanted.forEach(e => e && e.style.setProperty('display', 'none', 'important'));
   $('voice').checked = true; // the voice is always on
-  css.textContent += 'label:has(#voice)+small{display:none!important}';
+  css.textContent += 'label:has(#voice)+small{display:none!important}#over{z-index:8}'; // the result box stays above the pieces
   more.append(label('side'), label('time'), $('pgn'), $('save').parentNode);
   const main = [$('face'), $('score'), $('say'), $('say').nextElementSibling, $('warn'), label('level'), $('new').parentNode, nav, bar, $('draw').parentNode, $('clocks'), $('taken'), more];
   document.querySelector('aside').append(...main);
