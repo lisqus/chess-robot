@@ -25,7 +25,7 @@
       return m[1] === 'Blunder' ? one([`Oh no. What was that?${better}`, `Wait, seriously? You're just giving it away?${better}`, `Yikes. I'd take that one back if I were you.${better}`])
         : one([`Hmm, not your finest.${better}`, `Eh, that's a bit sloppy.${better}`, `Really? That's the one you picked?${better}`]);
     }
-    if (t === 'Solid move.') return some(.5, ["Okay, not bad, I guess.", "Fine, that was decent.", "Alright, you're actually awake.", "Huh. Somebody's been practising."]);
+    if (t === 'Solid move.') return some(.2, ["Okay, not bad, I guess.", "Fine, that was decent.", "Alright, you're actually awake.", "Huh. Somebody's been practising."]);
     if (t === 'Check!') return game.turn() === human ? one(["Check! Go on, run.", "That's check. Your king looks nervous.", "Check. Where are you going to hide now?"]) : one(["Oh, a check. Cute.", "Okay, okay, I see you. Still not worried."]);
     if (t === 'Checkmate. You win!') return one(["Okay, wow, you got me. Rematch, right now.", "Alright, that was actually good. Don't get used to it."]);
     if (t === 'Checkmate. I win.') return one(["And that's checkmate. Good game, well, for me.", "Checkmate! Don't look so surprised."]);
@@ -35,8 +35,8 @@
     }
     if (/queen/i.test(t) && /Noooo|needed that/.test(t)) return one(["Take it. You'll still lose.", "Enjoy my queen while you can."]);
     if (/queen/i.test(t) && /Thank you|Got your/.test(t)) return one(["Your queen is mine. Pathetic.", "No queen. No hope."]);
-    if (/using that|you got one|^Ouch\.$/.test(t)) return some(1, ["Enjoy it. It's all you'll get.", "A small loss.", "You'll pay for that.", "Lucky."]);
-    if (/I will take that, thanks|^Yoink|One for me/.test(t)) return some(1, ["Were you using that?", "Thanks for the donation.", "Mine.", "Careless of you.", "Another one gone."]);
+    if (/using that|you got one|^Ouch\.$/.test(t)) return some(.35, ["Enjoy it. It's all you'll get.", "A small loss.", "You'll pay for that.", "Lucky."]);
+    if (/I will take that, thanks|^Yoink|One for me/.test(t)) return some(.35, ["Were you using that?", "Thanks for the donation.", "Mine.", "Careless of you.", "Another one gone."]);
     return t;
   };
 
@@ -224,7 +224,7 @@ function arrowSvg(x1, y1, x2, y2, colour) {
     const l = list.filter(x => x !== last); say(last = l[Math.random() * l.length | 0]); };
   const mine = () => !ended && !game.game_over() && game.turn() === human;
   new MutationObserver(() => spoke = Date.now()).observe($('say'), { childList: true });
-  const wait = () => { clearTimeout(idle); idle = setTimeout(() => { if (mine() && !document.hidden) { taunt(slow); wait(); } }, 8000); };
+  const wait = () => { clearTimeout(idle); idle = setTimeout(() => { if (mine() && !document.hidden) taunt(slow); }, 30000); };
   const talkingApply = apply;
   apply = mv => {
     const robot = game.turn() !== human, done = talkingApply(mv);
@@ -232,12 +232,13 @@ function arrowSvg(x1, y1, x2, y2, colour) {
       const at = game.history().length;
       setTimeout(() => { if (!mine() || game.history().length !== at || Date.now() - spoke <= 1500) return;
         const m = game.history({ verbose: true }).pop();
-        if (m.captured) taunt(took); else if (game.in_check()) taunt(checked); else if (m.flags.includes('k') || m.flags.includes('q')) taunt(castled); else if (Math.random() < .7) taunt(after); }, 1800);
+        if (Math.random() > (m.captured || game.in_check() ? .5 : .2)) return;
+        taunt(m.captured ? took : game.in_check() ? checked : /[kq]/.test(m.flags) ? castled : after); }, 1800);
       wait();
     } else if (done) {
       clearTimeout(idle);
       const at = game.history().length;
-      setTimeout(() => { if (!ended && !game.game_over() && game.history().length === at && Date.now() - spoke > 1500 && Math.random() < .65) taunt(yours); }, 250);
+      setTimeout(() => { if (!ended && !game.game_over() && game.history().length === at && Date.now() - spoke > 1500 && Math.random() < .15) taunt(yours); }, 250);
     }
     return done;
   };
