@@ -124,3 +124,6 @@ html #rvg{border-radius:8px}
   html #rv #rvc button.c{margin:0;padding:10px 12px}
   html #rvr{width:100%}
 }
+
+/* which engine is running */
+html body #face[data-engine]::after{content:attr(data-engine);margin-left:auto;flex:none;font:600 11px Inter,sans-serif;color:#93a4b8}
