@@ -28,10 +28,15 @@
 <div id="pgn"></div>
 </aside>
 <dialog id="promo"></dialog>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=8"></script>
+<script src="maia-map.js?v=1"></script>
 <script src="features.js?v=4"></script>
-<script src="tune.js?v=15"></script>
+<script src="tune.js?v=17"></script>
+<script src="maia.js?v=1"></script>
 <script src="review.js?v=10"></script>
-<script src="voice.js?v=5"></script>
+<script>
+// The AI voice is too big for phones and tablets (it can crash the page), so they use their built-in voice
+if (!/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1)) document.body.appendChild(Object.assign(document.createElement('script'), { src: 'voice.js?v=5' }));
+</script>
 </body>
 </html>
