@@ -25,18 +25,18 @@
       return m[1] === 'Blunder' ? one([`Terrible.${better}`, `That was careless.${better}`, `You just threw that away.${better}`])
         : one([`Weak.${better}`, `Sloppy.${better}`, `Is that your best?${better}`]);
     }
-    if (t === 'Solid move.') return some(.45, ["Adequate.", "Acceptable. It won't save you.", "Fine. I expected it.", "You're only delaying this."]);
+    if (t === 'Solid move.') return some(1, ["Yawn.", "My toaster plays better.", "Adequate.", "Acceptable. It won't save you.", "Fine. I expected it.", "You're only delaying this."]);
     if (t === 'Check!') return game.turn() === human ? one(["Check. Run.", "Check. Your king is exposed.", "Check. Hide while you can."]) : one(["A check. Is that all?", "That changes nothing."]);
     if (t === 'Checkmate. You win!') return one(["You won. Enjoy it. It won't happen twice.", "Well played. I want a rematch."]);
     if (t === 'Checkmate. I win.') return one(["Checkmate. As expected.", "Checkmate. You never had a chance."]);
     if (/I will win|keep fighting/.test(t)) {
-      if (n - lastTaunt < 8) return '';
+      if (n - lastTaunt < 4) return '';
       lastTaunt = n; return one(["This game is over. You just don't know it.", "You're being crushed.", "Keep playing. It changes nothing."]);
     }
     if (/queen/i.test(t) && /Noooo|needed that/.test(t)) return one(["Take it. You'll still lose.", "Enjoy my queen while you can."]);
     if (/queen/i.test(t) && /Thank you|Got your/.test(t)) return one(["Your queen is mine. Pathetic.", "No queen. No hope."]);
-    if (/using that|you got one|^Ouch\.$/.test(t)) return some(.7, ["A small loss.", "You'll pay for that.", "Lucky."]);
-    if (/I will take that, thanks|^Yoink|One for me/.test(t)) return some(.7, ["Mine.", "Careless of you.", "Another one gone."]);
+    if (/using that|you got one|^Ouch\.$/.test(t)) return some(1, ["Enjoy it. It's all you'll get.", "A small loss.", "You'll pay for that.", "Lucky."]);
+    if (/I will take that, thanks|^Yoink|One for me/.test(t)) return some(1, ["Were you using that?", "Thanks for the donation.", "Mine.", "Careless of you.", "Another one gone."]);
     return t;
   };
 
@@ -66,7 +66,7 @@
       onInfo(i);
       start = start || Date.now();
       if (i.pv[0] !== move) { move = i.pv[0]; since = i.depth; }
-      else if (!stopped && id === gen && i.depth - since >= 8 && Date.now() - start >= 8000) { stopped = true; engine.postMessage('stop'); }
+      else if (!stopped && id === gen && i.depth - since >= 8 && Date.now() - start >= 15000) { stopped = true; engine.postMessage('stop'); }
     });
   };
 })();
@@ -185,3 +185,48 @@ function arrowSvg(x1, y1, x2, y2, colour) {
   const bx = x2 - ux * .42, by = y2 - uy * .42;
   return `<g opacity=".8"><polyline points="${[...points, [bx, by]].join(' ')}" fill="none" stroke="${colour}" stroke-width=".18"/><polygon points="${x2},${y2} ${bx - uy * .26},${by + ux * .26} ${bx + uy * .26},${by - ux * .26}" fill="${colour}"/></g>`;
 }
+
+// Extra trash talk: after the robot's moves, and when you take too long
+(() => {
+  const after = ['Your turn. Impress me.', 'I saw that coming five moves ago.', 'Did you even have a plan?', 'Take notes.', 'This is too easy.',
+    'I am not even warmed up.', 'Your pieces look nervous.', 'Go on. Blunder. I will wait.', 'That is how it is done.', 'Still hoping? Cute.', 'I could beat you blindfolded.', 'Is that your plan? Really?', 'Your king should be worried.', 'I have seen better moves from a random number generator.',
+    'Tick tock. You are losing.', 'Every move makes my job easier.', 'Were you even trying?', 'I am barely using my processor.', 'You walked right into it.', 'Keep going. I enjoy this.'];
+  const slow = ['Any day now.', 'Thinking will not save you.', 'I have aged three software versions.', 'Did your brain disconnect?', 'The pieces are falling asleep.', 'Resigning is faster.', 'Should I play your side too?', 'Hello? Anyone there?', 'Staring at it will not fix it.', 'My battery is ageing.', 'The answer is that you are losing.', 'Pick a piece. Any piece.'];
+  // Your own recordings: taunt1.m4a, taunt2.m4a ... (or .mp3), up to 20
+  const clips = [];
+  (async () => {
+    for (let n = 1; n <= 20; n++) {
+      let found = false;
+      for (const ext of ['m4a', 'mp3']) {
+        try {
+          const r = await fetch(`taunt${n}.${ext}`);
+          if (!r.ok) continue;
+          audio = audio || new AudioContext();
+          clips.push(await audio.decodeAudioData(await r.arrayBuffer()));
+          found = true; break;
+        } catch (e) {}
+      }
+      if (!found) break;
+    }
+  })();
+  let last = '', spoke = 0, idle;
+  const taunt = list => {
+    if (clips.length) { // never the same recording twice in a row
+      const others = clips.filter(c => c !== last);
+      hush(); playSample(last = others[Math.random() * others.length | 0] || clips[0]); return;
+    }
+    const l = list.filter(x => x !== last); say(last = l[Math.random() * l.length | 0]); };
+  const mine = () => !ended && !game.game_over() && game.turn() === human;
+  new MutationObserver(() => spoke = Date.now()).observe($('say'), { childList: true });
+  const wait = () => { clearTimeout(idle); idle = setTimeout(() => { if (mine() && !document.hidden) { taunt(slow); wait(); } }, 10000); };
+  const talkingApply = apply;
+  apply = mv => {
+    const robot = game.turn() !== human, done = talkingApply(mv);
+    if (done && robot) {
+      const at = game.history().length;
+      setTimeout(() => { if (mine() && game.history().length === at && Date.now() - spoke > 1500) taunt(after); }, 1800);
+      wait();
+    } else if (done) clearTimeout(idle);
+    return done;
+  };
+})();
